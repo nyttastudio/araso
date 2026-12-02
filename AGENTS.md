@@ -4,7 +4,7 @@ This file guides coding agents, whichever one, working in this repository. CLAUD
 it, for Claude Code. [CONTRIBUTING.md](CONTRIBUTING.md) is the same for people.
 
 Araso is a macOS InputMethodKit input method: the user types on QWERTY and Araso decides per
-word whether it is English, Korean (2-set) or Japanese romaji (kanji through macOS's own engine, AzooKey where it can't be loaded). README.md
+word whether it is English, Korean (2-set) or Japanese romaji (kanji through macOS's own engine, AzooKey where it can't be loaded, or Google Japanese Input's by choice: `GoogleJapaneseConverter`, Mozc's session protocol over Mach, `Mozc.swift`). README.md
 (Korean, the main one) and README.en.md (English) cover the keys, settings files, accuracy numbers
 and data licenses; read one before changing behavior users see, and keep both in step. The website,
 https://nyttastudio.com/araso/ (Korean only), lives in `araso/` of the nyttastudio/nyttastudio.com
