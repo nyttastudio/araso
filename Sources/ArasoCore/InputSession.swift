@@ -2620,7 +2620,9 @@ public final class InputSession {
             // two kana or more (それz.), so a short English word (biz. oz. tizz.) or letters that
             // aren't kana (razzmatazz.) still end there.
             if !pending.isEmpty, RomajiComposer.table[pending + String(ch)] != nil {
-                return kana.strayLetters == 0 && kana.text.filter { $0 != "っ" && !($0.isASCII && $0.isLetter) }.count >= 2
+                // Kana only: not っ, nor a mark (ち。z. is one kana).
+                let counted = kana.text.filter { $0 != "っ" && $0.unicodeScalars.allSatisfy { (0x3041...0x30FA).contains($0.value) } }
+                return kana.strayLetters == 0 && counted.count >= 2
             }
             return ch == "-" || ch == "'" || ["", "n"].contains(pending)
         }
