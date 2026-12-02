@@ -646,6 +646,18 @@ private struct GeneralPane: View {
                                   isOn: binding(\.fullWidthSpace))
                     SeamToggleRow(title: L("Marks with z"), detail: L("zl →, z. …, z[ 『 in a Japanese phrase, as in Google's Japanese input. zl alone is → first."),
                                   isOn: binding(\.zSymbols))
+                    SeamRow(title: L("Kanji engine")) {
+                        Picker(L("Kanji engine"), selection: Binding(get: { model.settings.japaneseEngine },
+                                                                     set: { model.set(\.japaneseEngine, $0) })) {
+                            Text(L("macOS")).tag("apple")
+                            if GoogleJapaneseConverter.isInstalled || model.settings.japaneseEngine == "google" {
+                                Text(L("Google Japanese Input")).tag("google")
+                            }
+                            Text(verbatim: "AzooKey").tag("azooKey")
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                    }
                     if model.settings.japaneseEngine == "google" {
                         SeamRow(title: L("Kanji candidate order"),
                                 detail: L("Google Japanese Input converts: the kana you type go to its converter, and the phrases you commit stay in its history and learning, which its own settings manage.")) {
