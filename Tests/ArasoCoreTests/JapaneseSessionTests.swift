@@ -70,6 +70,15 @@ import Testing
         #expect(field.text == "hello " + kana, Comment(rawValue: field.text))
     }
 
+    /// z and a mark is a mark in a phrase (それ…, かぎ『), as in Google's Japanese input; after a
+    /// short English word the mark still ends it (biz.).
+    @Test(arguments: [("sorez.", "それ…"), ("kagiz[naiyouz]", "かぎ『ないよう』"), ("desuz,", "です‥"), ("migizl", "みぎ→"),
+                      ("biz.", "biz."), ("oz.", "oz.")])
+    func zAndAMark(keys: String, shown: String) {
+        type(keys)
+        #expect(field.text == shown, Comment(rawValue: field.text))
+    }
+
     /// A capital is never romaji, as in macOS's Japanese input method: ⇧P shows P while typed
     /// (not the p of a letter waiting for its vowel), and ⇧O is O, not お.
     @Test func capitalLetterIsNotRomaji() {

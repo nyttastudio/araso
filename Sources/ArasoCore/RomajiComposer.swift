@@ -172,8 +172,11 @@ public enum RomajiComposer {
             "xtu": "っ", "ltu": "っ", "xtsu": "っ", "ltsu": "っ", "xwa": "ゎ", "lwa": "ゎ",
             // As macOS and MS-IME accept them (not ca/ci/cu: they made English words read as romaji).
             "kwa": "くぁ", "gwa": "ぐぁ", "xn": "ん",
-            // Arrows on vim's keys, as Google's and macOS's Japanese input type them.
+            // z and a key, as Google's Japanese input types them: arrows on vim's keys, then marks.
+            // Not z- 〜 and z/ ・, which ~ and / type already: - stays in words (utf-8) as z- would.
             "zh": "←", "zj": "↓", "zk": "↑", "zl": "→",
+            "z.": "…", "z,": "‥", "z[": "『", "z]": "』",
+            "zwa": "ずぁ", "zwi": "ずぃ", "zwu": "ずぅ", "zwe": "ずぇ", "zwo": "ずぉ",
         ]
         for (symbol, full) in symbols { t[String(symbol)] = full }
         // Contracted sounds: きゃ, ぎゅ, みょ…

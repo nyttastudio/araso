@@ -2614,7 +2614,15 @@ public final class InputSession {
         // A letter still waiting for its vowel says the word may not be Japanese after all
         // (baz) is baz), not ばz）); a final n is ん (nihon. is にほん。).
         if previewLanguage == .japanese {
-            return ch == "-" || ch == "'" || ["", "n"].contains(RomajiComposer.compose(keys, partial: true).pending.lowercased())
+            let kana = RomajiComposer.compose(keys, partial: true)
+            let pending = kana.pending.lowercased()
+            // z then a symbol is one more symbol (z. …, z[ 『), as in Google's Japanese input: after
+            // two kana or more (それz.), so a short English word (biz. oz. tizz.) or letters that
+            // aren't kana (razzmatazz.) still end there.
+            if !pending.isEmpty, RomajiComposer.table[pending + String(ch)] != nil {
+                return kana.strayLetters == 0 && kana.text.filter { $0 != "っ" && !($0.isASCII && $0.isLetter) }.count >= 2
+            }
+            return ch == "-" || ch == "'" || ["", "n"].contains(pending)
         }
         // An English word before the mark keeps it English (to-do, co-op); ra-men isn't one.
         guard forced == nil, ch == "-" || ch == "'", previewLanguage == .english,

@@ -9,7 +9,7 @@ import Testing
         ("tsukue", "つくえ"), ("fujisan", "ふじさん"), ("jouzu", "じょうず"), ("onnna", "おんな"),
         ("rennai", "れんあい"), ("ren'ai", "れんあい"), ("konnichiha", "こんいちは"), ("minnna", "みんな"), ("xtu", "っ"), ("dhisuku", "でぃすく"), ("wo", "を"),
         ("benkyou", "べんきょう"), ("hon", "ほん"), ("sushi", "すし"),
-        ("migizl", "みぎ→"), ("zhzjzkzl", "←↓↑→"),
+        ("migizl", "みぎ→"), ("zhzjzkzl", "←↓↑→"), ("sorez.", "それ…"), ("z,z[z]", "‥『』"), ("zwa", "ずぁ"),
     ])
     func composes(romaji: String, expected: String) {
         let r = RomajiComposer.compose(romaji)
