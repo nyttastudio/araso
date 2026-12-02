@@ -618,9 +618,10 @@ URL·경로 안에서는 이 판단을 하지 않습니다. 띄어 쓰지 않은
 macOS 내부 기능이라, 불러오지 못하는 macOS에서는 앱에 든
 [AzooKey](https://github.com/azooKey/AzooKeyKanaKanjiConverter) 사전 변환기를 대신 씁니다.
 
-Google 일본어 입력기를 쓰고 있다면 `japaneseEngine`을 `"google"`로 두어 그 변환 엔진을 쓸 수 있습니다. 후보와 순서가
-Google 일본어 입력기와 같고, 고른 후보는 Google 일본어 입력기가 배워 양쪽에서 맨 앞에 옵니다. 그래서 설정의 한자 학습
-초기화는 Google 쪽 학습을 지우지 않습니다. Google 일본어 입력기가 없거나 응답하지 않으면 macOS 엔진을 씁니다.
+Google 일본어 입력기를 쓰고 있다면 `japaneseEngine`을 `"google"`로 두어 그 변환 엔진을 쓸 수 있습니다. Space를 눌렀을
+때의 변환과 첫 구절의 후보, 예측 후보가 Google 일본어 입력기에서 나오고, 고른 후보는 Google 일본어 입력기가 배웁니다.
+그래서 설정의 한자 학습 초기화는 Google 쪽 학습을 지우지 않습니다. 설정을 읽을 때 Google 일본어 입력기가 없거나
+응답하지 않으면 macOS 엔진을 씁니다.
 
 ### 평가 결과 (학습에 쓰지 않은 데이터)
 

@@ -59,7 +59,6 @@ import Testing
         let mozc = FakeMozc()
         mozc.clauses["きょうはいいてんき"] = [("きょうは", ["今日は", "京は"]), ("いいてんき", ["いい天気"])]
         mozc.clauses["きょうは"] = [("きょうは", ["今日は", "京は"])]
-        mozc.whole["きょうはいい"] = ["今日はいい", "京はいい"]
         mozc.clauses["きょうはいい"] = [("きょうは", ["今日は", "京は"]), ("いい", ["いい"])]
         mozc.suggestions["ゆーちゅ"] = [("YouTube", "ゆーちゅーぶ")]
         let converter = try #require(GoogleJapaneseConverter(transport: mozc))
@@ -67,14 +66,15 @@ import Testing
         converter.learn(ConversionCandidate(text: "今日はいい天気", kanaCount: 9), for: "きょうはいいてんき")
         // A first clause, for its own reading.
         converter.learn(ConversionCandidate(text: "京は", kanaCount: 4), for: "きょうはいいてんき")
-        // Two clauses grown into one.
+        // What the converter reads as two clauses: nothing, as growing one would teach it the boundary.
         converter.learn(ConversionCandidate(text: "京はいい", kanaCount: 6), for: "きょうはいいてんき")
         // A completion.
         converter.learn(ConversionCandidate(text: "YouTube", kanaCount: 4, isPrediction: true), for: "ゆーちゅ")
         // Not the converter's: nothing.
         converter.learn(ConversionCandidate(text: "京都", kanaCount: 4), for: "きょうは")
+        // Nothing typed: no REVERT, which would take back the last commit.
         _ = converter.candidates(for: "きょうは")
-        #expect(mozc.committed == ["今日はいい天気", "京は", "京はいい", "YouTube"])
+        #expect(mozc.committed == ["今日はいい天気", "京は", "YouTube"])
         #expect(mozc.composition == nil)
     }
 
@@ -82,9 +82,8 @@ import Testing
         guard let converter = GoogleJapaneseConverter() else { return }
         let candidates = converter.candidates(for: "きょうはいいてんき")
         #expect(candidates.first?.kanaCount == 9)
-        #expect(candidates.contains { $0.kanaCount == 4 })
+        #expect(candidates.contains { $0.kanaCount < 9 })
         #expect(converter.candidates(for: "きょうはgoogleでけんさく").first?.text.contains("google") == true)
-        #expect(converter.candidates(for: "しょう").count > 100)
     }
 
     /// Teaches Google Japanese Input itself, so only with ARASO_GOOGLE_LEARN=1, and puts the first
@@ -103,8 +102,7 @@ import Testing
 }
 
 /// Mozc's converter as far as `GoogleJapaneseConverter` uses it. A reading converts to the clauses
-/// in `clauses` (else one clause, its candidates from `whole` or the reading itself); the virtual →
-/// joins the first two, with the candidates in `whole`.
+/// in `clauses`, else one clause, its candidates from `whole` or the reading itself.
 @MainActor
 final class FakeMozc: MozcTransport {
     var clauses: [String: [(key: String, words: [String])]] = [:]
@@ -134,16 +132,12 @@ final class FakeMozc: MozcTransport {
         out.varint(1, session)
         if let text = key?.first(where: { $0.number == 5 })?.string {
             composition = text
+            segments = [(text, text, [])]
+            show(&out, words: false)
             segments = []
             list(&out, (suggestions[text] ?? []).map { ($0.value, $0.key) }, category: 2)
-        } else if let special = key?.first(where: { $0.number == 3 })?.varint, let text = composition {
-            if special == Mozc.SpecialKey.space.rawValue {
-                segments = (clauses[text] ?? [(text, whole[text] ?? [text])]).map { ($0.key, $0.words[0], $0.words) }
-            } else if special == Mozc.SpecialKey.virtualRight.rawValue, segments.count > 1 {
-                let key = segments[0].key + segments[1].key
-                let words = whole[key] ?? [segments[0].value + segments[1].value]
-                segments = [(key, words[0], words)] + segments.dropFirst(2)
-            }
+        } else if key?.first(where: { $0.number == 3 })?.varint == Mozc.SpecialKey.space.rawValue, let text = composition {
+            segments = (clauses[text] ?? [(text, whole[text] ?? [text])]).map { ($0.key, $0.words[0], $0.words) }
             show(&out)
         } else if let kind = command?.first(where: { $0.number == 1 })?.varint {
             let id = command?.first { $0.number == 2 }?.varint.map { Int(Int64(bitPattern: $0)) }
@@ -171,7 +165,7 @@ final class FakeMozc: MozcTransport {
         return out.bytes
     }
 
-    private func show(_ out: inout Protobuf.Writer) {
+    private func show(_ out: inout Protobuf.Writer, words: Bool = true) {
         out.message(5) { preedit in
             preedit.varint(1, 0)
             for (i, segment) in segments.enumerated() {
@@ -183,7 +177,7 @@ final class FakeMozc: MozcTransport {
                 }
             }
         }
-        if let first = segments.first { list(&out, first.words.map { ($0, "") }, category: 0) }
+        if words, let first = segments.first { list(&out, first.words.map { ($0, "") }, category: 0) }
     }
 
     private func list(_ out: inout Protobuf.Writer, _ words: [(value: String, key: String)], category: UInt64) {

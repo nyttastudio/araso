@@ -6,9 +6,7 @@ import Foundation
 enum Mozc {
     enum Command: UInt64 { case createSession = 1, deleteSession = 2, sendKey = 3, sendCommand = 5 }
     enum SessionCommand: UInt64 { case revert = 1, submit = 2, selectCandidate = 3, submitCandidate = 7 }
-    /// `KeyEvent.SpecialKey`. The virtual arrows resize the clause in every preset keymap, where
-    /// Shift+→ moves to the next clause in ATOK's.
-    enum SpecialKey: UInt64 { case space = 4, virtualLeft = 72, virtualRight = 73 }
+    enum SpecialKey: UInt64 { case space = 4 }
 
     struct Input {
         var command: Command

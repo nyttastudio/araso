@@ -707,9 +707,10 @@ private to macOS, so where it can't be loaded the app's own
 [AzooKey](https://github.com/azooKey/AzooKeyKanaKanjiConverter) dictionary converter stands in.
 
 If you use Google Japanese Input, set `japaneseEngine` to `"google"` to convert with its engine: the
-candidates and their order are the same as there, and Google Japanese Input learns what you pick, so it
-comes first in both. Resetting kanji learning in Settings therefore leaves Google's learning alone. Where
-Google Japanese Input isn't installed or doesn't answer, macOS's engine converts.
+conversion Space shows, the first clause's candidates and the completions come from Google Japanese
+Input, and it learns what you pick. Resetting kanji learning in Settings therefore leaves Google's
+learning alone. Where Google Japanese Input isn't installed or doesn't answer when the settings are read,
+macOS's engine converts.
 
 ### Held-out results
 

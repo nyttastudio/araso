@@ -78,19 +78,14 @@ public final class GoogleJapaneseConverter: JapaneseConverter {
         guard !reading.isEmpty else { return }
         defer { cancel() }
         let wanted = { (value: String) in AppleJapaneseConverter.keepingEnglish(of: reading, in: value) == candidate.text }
-        if !candidate.isPrediction, type(reading) != nil, var converted = send(.key(.space)),
+        if !candidate.isPrediction, type(reading) != nil, let converted = send(.key(.space)),
            converted.segments.map(\.key).joined() == reading {
             if wanted(converted.preedit) {
                 submit(.session(.submit))
                 return
             }
-            // One clause for the whole reading, grown from the first a key at a time.
-            while converted.segments.count > 1 {
-                let before = converted.segments[0].key.count
-                guard let grown = send(.key(.virtualRight)), let first = grown.segments.first, first.highlighted,
-                      first.key.count > before, grown.segments.map(\.key).joined() == reading else { break }
-                converted = grown
-            }
+            // Only where the converter reads it as one clause too: growing a clause over the next
+            // teaches it that boundary, which learning the old conversion back didn't undo.
             if converted.segments.count == 1, let word = converted.words.first(where: { wanted($0.value) }),
                let selected = send(.session(.selectCandidate, candidate: word.id)), selected.preedit == word.value {
                 submit(.session(.submit))
@@ -111,7 +106,7 @@ public final class GoogleJapaneseConverter: JapaneseConverter {
         cancel()
         guard !composing else { return nil }
         let typed = send(.type(text))
-        composing = true
+        composing = typed.map { !$0.segments.isEmpty } ?? true
         return typed
     }
 
