@@ -26,7 +26,7 @@ public struct Settings: Codable, Equatable, Sendable {
     /// it in the input menu and About when it is newer.
     public var checkForUpdates: Bool = true
     /// Kanji conversion: "apple", macOS's own Japanese engine (AzooKey where it can't be loaded),
-    /// or "azooKey".
+    /// "azooKey", or "google", Google Japanese Input's (macOS's where it doesn't answer).
     public var japaneseEngine: String = "apple"
     /// With Japanese on: digits after Japanese text are part of it, full-width (１２３); Space offers 123.
     public var fullWidthDigits: Bool = false
