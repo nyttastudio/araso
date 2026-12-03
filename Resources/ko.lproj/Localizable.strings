@@ -21,6 +21,8 @@
 "Shows the top kanji candidate as you type." = "입력하면서 가장 앞선 한자 후보를 바로 보여 줍니다.";
 "Full-width numbers" = "전각 숫자";
 "Full-width space" = "전각 공백";
+"Marks with z" = "z로 기호 입력";
+"zl →, z. …, z[ 『 in a Japanese phrase, as in Google's Japanese input. zl alone is → first." = "일본어 구절에서 zl은 →, z.은 …, z[는 『. Google 일본어 입력기와 같습니다. zl만 치면 →가 먼저 나옵니다.";
 "Full-width characters" = "전각 문자";
 "Reset the kanji candidate order?" = "한자 후보 순서를 처음으로 되돌릴까요?";
 "Reset" = "되돌리기";

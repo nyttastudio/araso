@@ -70,12 +70,39 @@ import Testing
         #expect(field.text == "hello " + kana, Comment(rawValue: field.text))
     }
 
-    /// z and a mark is a mark in a phrase (それ…, かぎ『), as in Google's Japanese input; after a
-    /// short English word the mark still ends it (biz.).
-    @Test(arguments: [("sorez.", "それ…"), ("kagiz[naiyouz]", "かぎ『ないよう』"), ("desuz,", "です‥"), ("migizl", "みぎ→"),
-                      ("biz.", "biz."), ("oz.", "oz.")])
+    /// With `zSymbols` on, z and a mark is a mark in a phrase (です…, かぎ『), as in Google's Japanese
+    /// input; the part before the z has to read as Japanese of two kana or more, so an English word
+    /// keeps its mark (biz., tizz.) and so does a short or English-looking front (sorez., oz.).
+    @Test(arguments: [("kagiz[naiyouz]", "かぎ『ないよう』"), ("desuz,", "です‥"), ("desuz.", "です…"), ("migizl", "みぎ→"),
+                      ("biz.", "biz."), ("oz.", "oz."), ("sorez.", "sorez."), ("tizz.", "tizz."), ("razzmatazz.", "razzmatazz."),
+                      ("hello chaz.", "hello chaz."), ("chi.z.", "chi.z.")])
     func zAndAMark(keys: String, shown: String) {
+        RomajiComposer.$zSymbolsOverride.withValue(true) { type(keys) }
+        #expect(field.text == shown, Comment(rawValue: field.text))
+    }
+
+    /// Off (the default), z reads as it did before the setting: a letter that isn't kana.
+    @Test(arguments: [("migizl", "みぎzl"), ("sorez.", "sorez."), ("zl ", "키 "), ("chi.z.", "chi.z.")])
+    func zKeysOff(keys: String, shown: String) {
         type(keys)
+        #expect(field.text == shown, Comment(rawValue: field.text))
+    }
+
+    /// zh, zj, zk and zl alone are the arrow first; the switch key gives the Korean (코 커 카 키), and
+    /// a longer word stays Korean (키보드, 키를).
+    @Test(arguments: [("zh", "←", "코"), ("zj", "↓", "커"), ("zk", "↑", "카"), ("zl", "→", "키")])
+    func zArrowAlone(keys: String, arrow: String, korean: String) {
+        RomajiComposer.$zSymbolsOverride.withValue(true) {
+            type(keys)
+            #expect(field.text == arrow, Comment(rawValue: field.text))
+            #expect(session.handle(.cycle, client: field))
+            #expect(field.text == korean, Comment(rawValue: field.text))
+        }
+    }
+
+    @Test(arguments: [("zlqhem ", "키보드 "), ("zlfmf ", "키를 "), ("dkssud zl", "안녕 →")])
+    func zArrowInsideAWord(keys: String, shown: String) {
+        RomajiComposer.$zSymbolsOverride.withValue(true) { type(keys) }
         #expect(field.text == shown, Comment(rawValue: field.text))
     }
 

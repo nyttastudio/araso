@@ -9,12 +9,39 @@ import Testing
         ("tsukue", "つくえ"), ("fujisan", "ふじさん"), ("jouzu", "じょうず"), ("onnna", "おんな"),
         ("rennai", "れんあい"), ("ren'ai", "れんあい"), ("konnichiha", "こんいちは"), ("minnna", "みんな"), ("xtu", "っ"), ("dhisuku", "でぃすく"), ("wo", "を"),
         ("benkyou", "べんきょう"), ("hon", "ほん"), ("sushi", "すし"),
-        ("migizl", "みぎ→"), ("zhzjzkzl", "←↓↑→"), ("sorez.", "それ…"), ("z,z[z]", "‥『』"), ("zwa", "ずぁ"),
     ])
     func composes(romaji: String, expected: String) {
         let r = RomajiComposer.compose(romaji)
         #expect(r.text == expected)
         #expect(r.isClean)
+    }
+
+    /// With `zSymbols` on, z and a key type what Google's Japanese input types for them; off (the
+    /// default), z is a letter that isn't kana, as before.
+    @Test(arguments: [("migizl", "みぎ→"), ("zhzjzkzl", "←↓↑→"), ("sorez.", "それ…"), ("z,z[z]", "‥『』"), ("zwa", "ずぁ")])
+    func zKeys(romaji: String, expected: String) {
+        RomajiComposer.$zSymbolsOverride.withValue(true) {
+            let r = RomajiComposer.compose(romaji)
+            #expect(r.text == expected)
+            #expect(r.isClean)
+        }
+        RomajiComposer.$zSymbolsOverride.withValue(false) {
+            #expect(RomajiComposer.compose(romaji).strayLetters > 0)
+        }
+    }
+
+    @Test func zArrowAloneOnlyWithTheSetting() {
+        #expect(!RomajiComposer.isArrowAlone("zl"))
+        RomajiComposer.$zSymbolsOverride.withValue(true) {
+            #expect(RomajiComposer.isArrowAlone("zl") && RomajiComposer.isArrowAlone("zh"))
+            #expect(!RomajiComposer.isArrowAlone("ZL") && !RomajiComposer.isArrowAlone("zlzl") && !RomajiComposer.isArrowAlone("zlqhem"))
+        }
+    }
+
+    /// Beats: a small kana joins the one before, っ isn't one, ん is.
+    @Test(arguments: [("chaz", 1), ("desu", 2), ("tizz", 1), ("kyouha", 3), ("hon", 2), ("naiyou", 4)])
+    func morae(romaji: String, expected: Int) {
+        #expect(RomajiComposer.compose(romaji).morae == expected)
     }
 
     /// Delete rewrites the keys from these spellings, so each must compose back to its kana,
