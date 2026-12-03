@@ -39,7 +39,7 @@ import Testing
     }
 
     /// Beats: a small kana joins the one before, っ isn't one, ん is.
-    @Test(arguments: [("chaz", 1), ("desu", 2), ("tizz", 1), ("kyouha", 3), ("hon", 2), ("naiyou", 4)])
+    @Test(arguments: [("chaz", 1), ("desu", 2), ("tizz", 1), ("kyouha", 3), ("hon", 2), ("naiyou", 4), ("chi.", 1), ("desu.chi.", 3)])
     func morae(romaji: String, expected: Int) {
         #expect(RomajiComposer.compose(romaji).morae == expected)
     }
