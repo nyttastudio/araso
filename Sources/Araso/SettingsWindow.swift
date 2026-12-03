@@ -172,6 +172,7 @@ final class SettingsModel: ObservableObject {
             LatinLayout.active = settings.latinLayout
             KoreanLayout.active = settings.koreanLayout
             LatinLayout.activeRomaji = settings.japaneseLayout
+            RomajiComposer.zSymbols = settings.zSymbols
             Localization.language = settings.displayLanguage
         }
     }
