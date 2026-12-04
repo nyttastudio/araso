@@ -1090,7 +1090,8 @@ extension InputSession {
         recent = updated + later.map { $0.moved(by: delta) }
         if later.isEmpty, fixing.count == fixing.pieces.count, !partial,
            fixing.trailing.allSatisfy(\.isWhitespace) {
-            replaceLastSentenceLanguage(fixing.language)
+            let existing = fixing.pieces.filter { !$0.typed }.count
+            replaceRecentSentenceLanguages(dropping: existing, with: fixing.language, count: fixing.pieces.count)
         }
         resetRun()
         // The line ends with the fixed words, the caret back after the last one's space: a switch key

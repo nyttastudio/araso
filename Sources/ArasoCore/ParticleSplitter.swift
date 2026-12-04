@@ -84,6 +84,8 @@ public struct ParticleSplitter: Sendable {
     /// a name (Araso, Esc) pays no `unknownFront`. Not 도, 나 and 이 (eh, sk, di: Neleh, Kursk,
     /// Jordi), nor the endings (해 is go: Thiago).
     static let afterNameParticles: Set<String> = coreKorean.subtracting(["도", "나", "이"])
+    /// In Korean context, unknown TitleCase names also take 도, 나, 이 and 이나 (`Raycast나`, `Esc도`).
+    static let koreanContextNameParticles: Set<String> = coreKorean.union(["나", "이나"])
 
     public init(english: EnglishModel, korean: KoreanModel = .shared, japanese: JapaneseModel? = nil,
                 weights: Weights = Weights()) {
@@ -109,7 +111,7 @@ public struct ParticleSplitter: Sendable {
         // An acronym before the particle, in capitals Shift held on would explain too (RNA까지 as
         // RNARkwl, 꿈까지): the keys aren't read as Korean throughout.
         var acronymFront = false
-        let nameParticles = previousLanguage == .korean ? Self.coreKorean.union(["나", "이나"]) : Self.afterNameParticles
+        let nameParticles = previousLanguage == .korean ? Self.koreanContextNameParticles : Self.afterNameParticles
         func offer(_ split: Split, front: String, particle: Double, korean: String? = nil) {
             guard let w = frontScore(front, asName: korean.map(nameParticles.contains) ?? false,
                                      forKoreanParticle: korean != nil) else { return }

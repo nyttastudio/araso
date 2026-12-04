@@ -412,10 +412,9 @@ let splitting = SplittingEngine(base: sharedEngine, english: sharedEngine.englis
     @Test func sessionMultiWordContextPreservesSentenceAndUpdatesInPlaceOnCycle() {
         type("ajwlgkwl akfrh rebase go wntpdy ")
         #expect(field.text == "머지하지 말고 rebase 해 주세요 ")
+    }
 
-        // Cycling the last word updates `recentLanguages` in place instead of pushing a duplicate.
-        field.text = ""; field.cursor = 0
-        session.activate(app: nil)
+    @Test func cyclingLastWordUpdatesRecentLanguagesInPlace() {
         type("ajwlgkwl akfrh rebase ")
         #expect(session.recentLanguages == [.korean, .korean, .english])
         #expect(session.earlierLanguage == .korean)
@@ -425,5 +424,65 @@ let splitting = SplittingEngine(base: sharedEngine, english: sharedEngine.englis
         _ = session.handle(.escape, client: field)
         #expect(session.recentLanguages == [.korean, .korean, .english])
         #expect(session.earlierLanguage == .korean)
+    }
+
+    @Test func fixingTypedWordAppendsRecentLanguageAndMultiWordFixUpdatesAll() {
+        field.insertsOverMarked = true
+        // Fixing a newly typed word (switch + → starts a whole-word fix, Enter confirms it) appends
+        // its language instead of overwriting the previous word.
+        type("ajwlgkwl akfrh rebase")
+        #expect(session.handle(.cycle, client: field))
+        #expect(session.handle(.right, client: field))
+        #expect(session.handle(.enter, client: field))
+        #expect(session.recentLanguages == [.korean, .korean, .korean])
+
+        // Fixing two already-committed words to English updates both tail entries.
+        let field2 = FakeTextField()
+        field2.insertsOverMarked = true
+        session.activate(app: nil)
+        for ch in "ajwlgkwl akfrh dkssud " {
+            let handled = ch.isASCII && ch.isLetter ? session.handle(.letter(ch), client: field2)
+                                                    : session.handle(.printable(ch), client: field2)
+            if !handled { field2.insertText(String(ch), replacing: nil) }
+        }
+        #expect(session.recentLanguages == [.korean, .korean, .korean])
+        field2.cursor = 5 // inside `말고` (2nd of 3 words)
+        #expect(session.handle(.cycle, client: field2))
+        #expect(session.handle(.right, client: field2)) // grow clause to cover `말고 안녕` (2 words)
+        #expect(session.handle(.enter, client: field2))
+        #expect(session.recentLanguages == [.korean, .english, .english])
+        #expect(session.earlierLanguage == nil)
+    }
+
+    @Test func japaneseConversionRecordsRecentLanguageOnceAndNotOnCancel() {
+        let store = FileManager.default.temporaryDirectory.appendingPathComponent("araso-conv-ctx-\(UUID().uuidString).json")
+        let engine = DictionaryEngine(base: SplittingEngine(base: trilingual, english: trilingual.english, japanese: trilingual.segmenter),
+                                      english: trilingual.english, korean: trilingual.korean, japaneseParticles: true, storeURL: store)
+        let jaSession = InputSession(engine: engine, converter: FakeConverter(), japaneseEnabled: true)
+        let jaField = FakeTextField()
+        func jaType(_ s: String) {
+            for ch in s {
+                let handled = ch.isASCII && ch.isLetter ? jaSession.handle(.letter(ch), client: jaField)
+                                                        : jaSession.handle(.printable(ch), client: jaField)
+                if !handled { jaField.insertText(String(ch), replacing: nil) }
+            }
+        }
+
+        // Cancelling conversion with Esc leaves `recentLanguages` untouched, and committing via Enter pushes once.
+        jaType("ajwlgkwl akfrh kyouha ")
+        #expect(jaSession.recentLanguages == [.korean, .korean])
+        _ = jaSession.handle(.escape, client: jaField)
+        #expect(jaSession.recentLanguages == [.korean, .korean])
+        jaType(" ")
+        _ = jaSession.handle(.enter, client: jaField)
+        #expect(jaSession.recentLanguages == [.korean, .korean, .japanese])
+
+        // Committing conversion by typing the next letter also pushes once (not twice).
+        jaField.text = ""; jaField.cursor = 0
+        jaSession.activate(app: nil)
+        jaType("ajwlgkwl akfrh kyouha ")
+        #expect(jaSession.recentLanguages == [.korean, .korean])
+        jaType("d") // commits conversion, starts typing next word
+        #expect(jaSession.recentLanguages == [.korean, .korean, .japanese])
     }
 }

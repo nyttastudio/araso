@@ -355,7 +355,6 @@ extension InputSession {
         pinned = nil
         syllableStart = nil
         enginePreview = nil
-        pushSentenceLanguage(.japanese)
         showConversion(client, replacing: prefixRange) // with a prefix: the number, then the phrase
     }
 
@@ -411,7 +410,6 @@ extension InputSession {
         pinned = nil
         syllableStart = nil
         enginePreview = nil
-        pushSentenceLanguage(.japanese)
         showConversion(client)
     }
 
@@ -505,7 +503,7 @@ extension InputSession {
                 client.insertText(text, replacing: nil)
                 noteRun(text)
                 noteBrackets(in: text)
-                replaceLastSentenceLanguage(.japanese)
+                pushSentenceLanguage(.japanese)
                 return true
             }
             // "Back to kana" means kana, also with live conversion; Delete goes on with it.
@@ -522,7 +520,7 @@ extension InputSession {
                 let text = key == .delete ? String(kana.dropLast()) : kana
                 client.insertText(text, replacing: nil)
                 noteRun(text)
-                replaceLastSentenceLanguage(.japanese)
+                pushSentenceLanguage(.japanese)
                 return true
             }
             keys = conversion.keys
@@ -571,12 +569,16 @@ extension InputSession {
         noteBrackets(in: candidate.text)
         let rest = String(conversion.kana.dropFirst(candidate.kanaCount))
         self.conversion = nil
-        guard !rest.isEmpty else { return }
+        guard !rest.isEmpty else {
+            pushSentenceLanguage(.japanese)
+            return
+        }
         let restKeys = Self.keys(conversion.keys, after: max(0, candidate.kanaCount - conversion.numberPrefix.count))
         let candidates = conversionCandidates(for: rest)
         if candidates.isEmpty {
             client.insertText(rest, replacing: nil)
             noteRun(rest)
+            pushSentenceLanguage(.japanese)
         } else {
             // The rest is the engine's Japanese, not something the user corrected.
             self.conversion = Conversion(kana: rest, keys: restKeys, candidates: candidates, selected: 0)

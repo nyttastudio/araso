@@ -366,15 +366,21 @@ public final class InputSession {
         if recentLanguages.count > 3 { recentLanguages.removeFirst(recentLanguages.count - 3) }
     }
 
-    /// Updates the most recently committed word's sentence language in place (switch, guess, fix).
+    /// Updates the most recently committed word's sentence language in place (switch, guess, undo).
     func replaceLastSentenceLanguage(_ language: Language) {
+        replaceRecentSentenceLanguages(dropping: 1, with: language, count: 1)
+    }
+
+    /// Replaces `dropping` already-recorded tail entries with `count` entries of `language`
+    /// (fixing several committed words replaces all of them; fixing a newly typed word drops 0 and
+    /// appends 1).
+    func replaceRecentSentenceLanguages(dropping: Int, with language: Language, count: Int) {
         let lang = language.sentenceLanguage
         previousLanguage = lang
-        if recentLanguages.isEmpty {
-            recentLanguages = [lang]
-        } else {
-            recentLanguages[recentLanguages.count - 1] = lang
-        }
+        let drop = min(dropping, recentLanguages.count)
+        if drop > 0 { recentLanguages.removeLast(drop) }
+        recentLanguages.append(contentsOf: repeatElement(lang, count: count))
+        if recentLanguages.count > 3 { recentLanguages.removeFirst(recentLanguages.count - 3) }
     }
 
     /// The surrounding sentence's language when the last word is a single foreign word embedded in
