@@ -113,4 +113,13 @@ import Testing
         type("ra-men ")
         #expect(field.text.hasPrefix("らーめん"))
     }
+
+    @Test func hyphenatedJapaneseInJapaneseContextIsNotOverriddenByEnglishPrefix() {
+        let engine = SplittingEngine(base: trilingual, english: trilingual.english, japanese: trilingual.segmenter)
+        let afterJa = engine.decide("hate-buru", context: DecisionContext(previousLanguage: .japanese))
+        #expect(afterJa.language == .japanese && afterJa.output == "はてーぶる", "\(afterJa.output) \(afterJa.explanation)")
+        // Standalone English hyphenated words stay English.
+        #expect(engine.decide("to-do", context: DecisionContext(previousLanguage: .japanese)).language == .english)
+        #expect(engine.decide("five-o", context: DecisionContext()).language == .english)
+    }
 }

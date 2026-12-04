@@ -114,13 +114,14 @@ case "--decide":
     while let line = readLine() {
         let fields = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
         let previous = fields.count > 1 ? Language(rawValue: fields[1]) : nil
+        let earlier = fields.count > 2 ? Language(rawValue: fields[2]) : nil
         var start = DispatchTime.now().uptimeNanoseconds
         if timing {
-            _ = engine.decide(fields[0], context: DecisionContext(previousLanguage: previous, partial: true))
+            _ = engine.decide(fields[0], context: DecisionContext(previousLanguage: previous, earlierLanguage: earlier, partial: true))
             times.append(Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6)
             start = DispatchTime.now().uptimeNanoseconds
         }
-        let d = engine.decide(fields[0], context: DecisionContext(previousLanguage: previous))
+        let d = engine.decide(fields[0], context: DecisionContext(previousLanguage: previous, earlierLanguage: earlier))
         if timing { finals.append(Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6) }
         print("\(fields[0])\t\(d.language.rawValue)\t\(String(format: "%.4f", d.confidence))\t\(d.output)\t\(d.explanation)\t\(d.runnerUp?.rawValue ?? "")"
               + (timing ? String(format: "\t%.2fms\t%.2fms", times.last!, finals.last!) : ""))

@@ -58,6 +58,9 @@ public enum Language: String, Codable, Sendable {
 public struct DecisionContext: Sendable {
     /// Language of the previously committed word, if it is recent enough to matter.
     public var previousLanguage: Language?
+    /// Surrounding sentence's language when `previousLanguage` is a single word of another
+    /// language embedded in it (`[A, A, B]` with `A != B`, e.g. `머지하지 말고 rebase 해`).
+    public var earlierLanguage: Language?
     /// The token is still being typed (used for the live preview).
     public var partial: Bool
     /// The language the user corrected these keys to once (a weak dictionary entry).
@@ -68,9 +71,10 @@ public struct DecisionContext: Sendable {
     /// (`AppPolicy.japanese`), where the words are decided as with Japanese off everywhere.
     public var japanese: Bool
 
-    public init(previousLanguage: Language? = nil, partial: Bool = false, nudge: Language? = nil, app: String? = nil,
-                japanese: Bool = true) {
+    public init(previousLanguage: Language? = nil, earlierLanguage: Language? = nil, partial: Bool = false,
+                nudge: Language? = nil, app: String? = nil, japanese: Bool = true) {
         self.previousLanguage = previousLanguage
+        self.earlierLanguage = earlierLanguage
         self.partial = partial
         self.nudge = nudge
         self.app = app
@@ -287,7 +291,8 @@ public final class HeuristicEngine: DecisionEngine, @unchecked Sendable {
             max(j.averageLogProbability, (segmented?.score).map { $0 / Double(keys.count) } ?? -.infinity)
         }
 
-        let inJapaneseContext = context.previousLanguage?.sentenceLanguage == .japanese || context.nudge == .japanese
+        let inJapaneseContext = context.previousLanguage?.sentenceLanguage == .japanese
+            || context.earlierLanguage?.sentenceLanguage == .japanese || context.nudge == .japanese
         // A Japanese kana word (2+ kana, 3+ keys) in Japanese context gets a floor matching
         // English/Korean:
         // - against unknown or rare English (SCOWL > extraLevel: mono, tara, nan, ike, mae, hon):
@@ -352,7 +357,20 @@ public final class HeuristicEngine: DecisionEngine, @unchecked Sendable {
             if knownIn[previous] == false, knownIn.contains(where: { $0.key != previous && $0.value }) {
                 bias *= switchBiasFactor
             }
-            scores[i].1 += bias
+            if let earlier = context.earlierLanguage?.sentenceLanguage, earlier != previous,
+               let earlierIndex = scores.firstIndex(where: { $0.0 == earlier }) {
+                // One foreign word embedded in a sentence of `earlier` (`머지하지 말고 rebase 해`,
+                // `I love 한글 so much`, `これは API それ`): dampen the lone word's pull and keep a
+                // gentle pull from the surrounding sentence.
+                var earlierBias = (earlier == .japanese ? japaneseContextBias : contextBias) * 0.5
+                if knownIn[earlier] == false, knownIn.contains(where: { $0.key != earlier && $0.value }) {
+                    earlierBias *= switchBiasFactor
+                }
+                scores[i].1 += bias * 0.25
+                scores[earlierIndex].1 += earlierBias
+            } else {
+                scores[i].1 += bias
+            }
         }
         if let nudge = context.nudge, nudge != .mixed, let i = scores.firstIndex(where: { $0.0 == nudge }) {
             scores[i].1 += correctionBias
@@ -361,7 +379,7 @@ public final class HeuristicEngine: DecisionEngine, @unchecked Sendable {
 
         // A dictionary English word only becomes kana on a clear win, unless we're already
         // in Japanese text or the user corrected it to Japanese once (where "same", "sake", "kite" are Japanese words).
-        if known, scores[0].0 == .japanese, context.previousLanguage?.sentenceLanguage != .japanese, context.nudge != .japanese,
+        if known, scores[0].0 == .japanese, !inJapaneseContext,
            let englishIndex = scores.firstIndex(where: { $0.0 == .english }),
            scores[0].1 - scores[englishIndex].1 < englishWordProtection {
             scores.swapAt(0, englishIndex)

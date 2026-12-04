@@ -114,7 +114,7 @@ extension InputSession {
         guard forced == nil, ch == "-" || ch == "'", previewLanguage == .english,
               !EnglishModel.shared.isKnownWord(keys),
               RomajiComposer.compose(keys, partial: true).strayLetters == 0 else { return false }
-        let context = DecisionContext(previousLanguage: previousLanguage, partial: true, app: app, japanese: japaneseEnabled)
+        let context = DecisionContext(previousLanguage: previousLanguage, earlierLanguage: earlierLanguage, partial: true, app: app, japanese: japaneseEnabled)
         return engine.decide(keys + String(ch), context: context).language == .japanese
     }
 
@@ -128,7 +128,7 @@ extension InputSession {
         let front = String(keys.dropLast())
         let composed = RomajiComposer.compose(front)
         guard composed.strayLetters == 0, composed.morae >= Self.zMarkMinimumMorae else { return false }
-        let context = DecisionContext(previousLanguage: previousLanguage, partial: false, app: app, japanese: japaneseEnabled)
+        let context = DecisionContext(previousLanguage: previousLanguage, earlierLanguage: earlierLanguage, partial: false, app: app, japanese: japaneseEnabled)
         return engine.decide(front, context: context).language == .japanese
     }
 
@@ -355,7 +355,7 @@ extension InputSession {
         pinned = nil
         syllableStart = nil
         enginePreview = nil
-        previousLanguage = .japanese
+        pushSentenceLanguage(.japanese)
         showConversion(client, replacing: prefixRange) // with a prefix: the number, then the phrase
     }
 
@@ -394,7 +394,7 @@ extension InputSession {
         client?.insertText(text, replacing: nil)
         noteRun(text)
         noteBrackets(in: conversion.current.text)
-        previousLanguage = conversion.language.sentenceLanguage
+        pushSentenceLanguage(conversion.language)
         self.conversion = nil
     }
 
@@ -411,7 +411,7 @@ extension InputSession {
         pinned = nil
         syllableStart = nil
         enginePreview = nil
-        previousLanguage = .japanese
+        pushSentenceLanguage(.japanese)
         showConversion(client)
     }
 
@@ -505,7 +505,7 @@ extension InputSession {
                 client.insertText(text, replacing: nil)
                 noteRun(text)
                 noteBrackets(in: text)
-                previousLanguage = .japanese
+                replaceLastSentenceLanguage(.japanese)
                 return true
             }
             // "Back to kana" means kana, also with live conversion; Delete goes on with it.
@@ -522,7 +522,7 @@ extension InputSession {
                 let text = key == .delete ? String(kana.dropLast()) : kana
                 client.insertText(text, replacing: nil)
                 noteRun(text)
-                previousLanguage = .japanese
+                replaceLastSentenceLanguage(.japanese)
                 return true
             }
             keys = conversion.keys

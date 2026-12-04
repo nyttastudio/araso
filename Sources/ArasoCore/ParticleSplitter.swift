@@ -46,6 +46,10 @@ public struct ParticleSplitter: Sendable {
         public var agreement = 0.7
         /// Per key, the least a Korean word (or a word with a particle) scores.
         public var koreanWordFloor = -1.4
+        /// Taken off once from a broken Hangul reading (stray jamo mixed with syllables: ㄴ노로,
+        /// ㅋ노의, ㅡㄴ입니다), so lowercase abbreviations + particles (ssh로, zsh의, ms입니다) clear
+        /// `margin` over garbled Hangul while Korean typos (ㅂ책은) still stay Korean.
+        public var brokenKorean = 2.0
         /// Added per key to the kana reading's score, as `HeuristicEngine.japaneseOffset`.
         public var japaneseOffset = 1.4
         /// How far (per key) the split has to lead the best whole-token reading.
@@ -91,12 +95,13 @@ public struct ParticleSplitter: Sendable {
 
     /// The best split of `keys`, if it beats reading the whole token as one language.
     /// Japanese particles only with `japaneseOn`.
-    public func split(_ keys: String, japaneseOn: Bool) -> Split? {
-        scored(keys, japaneseOn: japaneseOn).flatMap { $0.lead >= weights.margin ? $0.split : nil }
+    public func split(_ keys: String, japaneseOn: Bool, previousLanguage: Language? = nil) -> Split? {
+        scored(keys, japaneseOn: japaneseOn, previousLanguage: previousLanguage)
+            .flatMap { $0.lead >= weights.margin ? $0.split : nil }
     }
 
     /// The best split and how far it leads the best whole-token reading (for tuning).
-    public func scored(_ keys: String, japaneseOn: Bool) -> (split: Split, lead: Double, detail: String)? {
+    public func scored(_ keys: String, japaneseOn: Bool, previousLanguage: Language? = nil) -> (split: Split, lead: Double, detail: String)? {
         let chars = Array(keys)
         let n = chars.count
         guard n >= 3, !english.isKnownWord(keys) else { return nil }
@@ -104,8 +109,10 @@ public struct ParticleSplitter: Sendable {
         // An acronym before the particle, in capitals Shift held on would explain too (RNA까지 as
         // RNARkwl, 꿈까지): the keys aren't read as Korean throughout.
         var acronymFront = false
+        let nameParticles = previousLanguage == .korean ? Self.coreKorean.union(["나", "이나"]) : Self.afterNameParticles
         func offer(_ split: Split, front: String, particle: Double, korean: String? = nil) {
-            guard let w = frontScore(front, asName: korean.map(Self.afterNameParticles.contains) ?? false) else { return }
+            guard let w = frontScore(front, asName: korean.map(nameParticles.contains) ?? false,
+                                     forKoreanParticle: korean != nil) else { return }
             var particle = particle
             if let korean, w == weights.acronym,
                MixedWord.particleAgrees(korean, final: MixedWord.finalSound(ofAcronym: front)) == true {
@@ -237,10 +244,12 @@ public struct ParticleSplitter: Sendable {
     /// The front as English (log-probability of the word); nil when it can't be one. `asName`:
     /// an unknown word written as a name (a capital, then lowercase) is as likely as any word to
     /// have this particle after it.
-    func frontScore(_ front: String, asName: Bool = false) -> Double? { frontReading(front, asName: asName)?.score }
+    func frontScore(_ front: String, asName: Bool = false, forKoreanParticle: Bool = false) -> Double? {
+        frontReading(front, asName: asName, forKoreanParticle: forKoreanParticle)?.score
+    }
 
     /// `frontScore`, and whether the front is an acronym or a name typed with its capitals.
-    func frontReading(_ front: String, asName: Bool = false) -> (score: Double, capitals: Bool)? {
+    func frontReading(_ front: String, asName: Bool = false, forKoreanParticle: Bool = false) -> (score: Double, capitals: Bool)? {
         guard front.count >= 2, front.allSatisfy({ $0.isASCII && $0.isLetter }) else { return nil }
         // Capitals that are all shifted jamo in keys that spell clean Hangul are Korean typed
         // with shift (akffkRod: 말라깽, tkrlRns: 사기꾼), not an acronym or a name. So are capitals
@@ -257,6 +266,23 @@ public struct ParticleSplitter: Sendable {
         // A name scores lower the rarer its last part: macOS + 문서에서, not macOSans (Sans) + 서에서.
         if !korean, let level = nameLevel(front) {
             return (weights.name - weights.perLevel * Double(max(0, level - 10)), true)
+        }
+        // Two-letter consonant-only lowercase acronyms (ms, kb, mb, gb, px, pr, mm) and two-letter
+        // TitleCase names (Qt, Go) before a Korean particle, when the front itself doesn't read as
+        // clean Hangul (so/go/to stay Korean; Japanese particles still require 3 letters: so+が,
+        // me+で are Japanese). Scored as unknown spelling (no dictionary floor), so real names like
+        // kraus or Bork still beat the split on English spelling.
+        if front.count == 2 {
+            guard forKoreanParticle, !korean else { return nil }
+            let spelling = english.averageLogProbability(front) * 2
+            if front.allSatisfy(\.isLowercase), !front.contains(where: { "aeiou".contains($0) }),
+               EnglishModel.acronyms.contains(front.uppercased()) {
+                return (spelling - weights.unknownWord, false)
+            }
+            if asName, front.first!.isUppercase, front.dropFirst().allSatisfy(\.isLowercase) {
+                return (spelling - weights.unknownWord, false)
+            }
+            return nil
         }
         // Lowercase (or a capital at the start: a name, or the start of a sentence) needs
         // 3 letters: so + が, me + で are Japanese.
@@ -309,6 +335,9 @@ public struct ParticleSplitter: Sendable {
         if composed.strayJamo.isEmpty, isKoreanWordOrWordWithParticle(composed.text) {
             return max(score.averageLogProbability, weights.koreanWordFloor)
         }
+        if !composed.strayJamo.isEmpty, !composed.syllables.isEmpty {
+            return score.averageLogProbability - weights.brokenKorean / Double(keys.count)
+        }
         return score.averageLogProbability
     }
 
@@ -325,14 +354,15 @@ public struct ParticleSplitter: Sendable {
         return japanese.score(composition: composed, keyCount: keys.count, partial: false).averageLogProbability + weights.japaneseOffset
     }
 
-    /// 핸들, 소문은, 행하는: a word of the wider vocabulary, or one with a particle or ending in
-    /// the form the word's last syllable takes (씨를, not 씨이 or 씨을).
+    /// 핸들, 소문은, 책과: a word of the vocabulary/sentence lists, or one with a particle or
+    /// ending in the form the word's last syllable takes (씨를, not 씨이 or 씨을).
     func isKoreanWordOrWordWithParticle(_ hangul: String) -> Bool {
-        if korean.isVocabularyWord(hangul) { return true }
+        if korean.isVocabularyWord(hangul) || korean.isKnownWord(hangul) { return true }
         let chars = Array(hangul)
         return chars.count > 1 && (1..<chars.count).contains { cut in
+            let stem = String(chars[..<cut])
             let particle = String(chars[cut...])
-            return korean.isVocabularyWord(String(chars[..<cut])) && MixedWord.suffixes.contains(particle)
+            return (korean.isVocabularyWord(stem) || korean.isKnownWord(stem)) && MixedWord.suffixes.contains(particle)
                 && MixedWord.finalSound(of: chars[cut - 1]).flatMap { MixedWord.particleAgrees(particle, final: $0) } != false
         }
     }

@@ -348,7 +348,42 @@ public final class InputSession {
     /// if the word leaves Japanese, so English doesn't get an apostrophe nobody typed.
     var addedNMarker = false
     var previousLanguage: Language? {
-        didSet { if previousLanguage == nil { openBrackets.removeAll() } } // a new context
+        didSet {
+            if previousLanguage == nil {
+                openBrackets.removeAll()
+                recentLanguages.removeAll()
+            }
+        } // a new context
+    }
+    /// Last up to three committed sentence languages since the last context reset, oldest first.
+    var recentLanguages: [Language] = []
+
+    /// Records a newly committed word's sentence language in the multi-word context window.
+    func pushSentenceLanguage(_ language: Language) {
+        let lang = language.sentenceLanguage
+        previousLanguage = lang
+        recentLanguages.append(lang)
+        if recentLanguages.count > 3 { recentLanguages.removeFirst(recentLanguages.count - 3) }
+    }
+
+    /// Updates the most recently committed word's sentence language in place (switch, guess, fix).
+    func replaceLastSentenceLanguage(_ language: Language) {
+        let lang = language.sentenceLanguage
+        previousLanguage = lang
+        if recentLanguages.isEmpty {
+            recentLanguages = [lang]
+        } else {
+            recentLanguages[recentLanguages.count - 1] = lang
+        }
+    }
+
+    /// The surrounding sentence's language when the last word is a single foreign word embedded in
+    /// it (`[A, A, B]` with `A != B`, e.g. `머지하지 말고 rebase 해`).
+    var earlierLanguage: Language? {
+        guard recentLanguages.count == 3,
+              recentLanguages[0] == recentLanguages[1],
+              recentLanguages[0] != recentLanguages[2] else { return nil }
+        return recentLanguages[0]
     }
     var lastCommit: Committed?
     /// The word just committed, switched, then ← or → where the mark waits for the app's caret move
@@ -925,7 +960,7 @@ public final class InputSession {
                                    location: location, previous: previous, learns: !inURLRun,
                                    guessed: fix?.keys, fixedTo: fix?.keys)
             if fix != nil {
-                previousLanguage = .korean
+                replaceLastSentenceLanguage(.korean)
                 fixedSlip = text
             }
             noteRun(text + String(ch))
@@ -1013,7 +1048,7 @@ public final class InputSession {
             converter?.learn(conversion.current, for: conversion.kana)
             self.conversion = nil
             keys = ""
-            previousLanguage = .japanese
+            pushSentenceLanguage(.japanese)
             return
         }
         guard !keys.isEmpty else { heldBoundary = nil; return }

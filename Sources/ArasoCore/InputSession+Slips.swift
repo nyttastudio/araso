@@ -33,7 +33,7 @@ extension InputSession {
         let text = committedReading(commit.keys, as: language) + commit.boundary(in: language)
         client.insertText(text, replacing: range)
         if runText.hasSuffix(commit.text) { runText = String(runText.dropLast(commit.text.count)) + text }
-        if commit.inLine == nil { previousLanguage = language.sentenceLanguage }
+        if commit.inLine == nil { replaceLastSentenceLanguage(language) }
         var undone = Committed(keys: commit.keys, decided: commit.decided, committedAs: commit.committedAs,
                                language: language, text: text, boundary: commit.boundary, location: commit.location,
                                previous: commit.previous, learns: commit.learns, typedBoundary: commit.typedBoundary,
@@ -147,7 +147,7 @@ extension InputSession {
             client.setMarkedText(text, replacing: range)
         }
         if runText.hasSuffix(current.text) { runText = String(runText.dropLast(current.text.count)) + text }
-        if base.inLine == nil { previousLanguage = .korean }
+        if base.inLine == nil { replaceLastSentenceLanguage(.korean) }
         var shown = Committed(keys: base.keys, decided: base.decided, committedAs: base.committedAs, language: .korean,
                               text: text, boundary: base.boundary, location: base.location, previous: base.previous,
                               learns: base.learns, typedBoundary: base.typedBoundary, guessed: guess.keys, fixedTo: base.fixedTo)
@@ -189,7 +189,7 @@ extension InputSession {
         if marked, client.markedRange().location != NSNotFound {
             client.insertText(before.text, replacing: nil)
             if runText.hasSuffix(current.text) { runText = String(runText.dropLast(current.text.count)) + before.text }
-            if before.inLine == nil { previousLanguage = before.language.sentenceLanguage }
+            if before.inLine == nil { replaceLastSentenceLanguage(before.language) }
             lastCommit = before
             return
         }
@@ -197,7 +197,7 @@ extension InputSession {
         guard client.text(in: range) == current.text else { lastCommit = before; return }
         client.insertText(before.text, replacing: range)
         if runText.hasSuffix(current.text) { runText = String(runText.dropLast(current.text.count)) + before.text }
-        if before.inLine == nil { previousLanguage = before.language.sentenceLanguage }
+        if before.inLine == nil { replaceLastSentenceLanguage(before.language) }
         lastCommit = before
     }
 }

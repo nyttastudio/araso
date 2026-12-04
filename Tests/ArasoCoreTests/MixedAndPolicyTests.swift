@@ -204,9 +204,49 @@ let splitting = SplittingEngine(base: sharedEngine, english: sharedEngine.englis
                       "cartman", "Cartman", "stuntman", "comstock", "wolfsbane", "hasansowo", "nonakawo",
                       // Names ending in the keys of 도, 나, 이, 해 (eh, sk, di, go) stay whole: the name
                       // allowance covers core particles only.
-                      "Neleh", "Kursk", "Jordi", "Thiago", "Hidalgo", "Rinaldi"])
+                      "Neleh", "Kursk", "Jordi", "Thiago", "Hidalgo", "Rinaldi",
+                      // Real words/names must not split on 2-letter acronyms or `면` (aus).
+                      "kraus", "mork", "sark", "lago", "Bork", "qcordms"])
     func leavesWholeWordsAlone(keys: String) {
         #expect(splitting.decide(keys, context: DecisionContext()).language != .mixed)
+    }
+
+    /// Lowercase consonant-only tech abbreviations (ms, ssh, zsh, kb, px), 2-letter TitleCase
+    /// names (Qt, Go), and the `면`/`이면` conditional ending split cleanly.
+    @Test(arguments: [
+        ("ASCIIaus", "ASCII면"), ("PRdlaus", "PR이면"), ("JSONdlaus", "JSON이면"), ("Gitdlaus", "Git이면"),
+        ("msdlqslek", "ms입니다"), ("msdlrh", "ms이고"), ("sshfh", "ssh로"), ("zshdml", "zsh의"),
+        ("kbfh", "kb로"), ("pxfh", "px로"), ("Qtrk", "Qt가"),
+    ])
+    func splitsTechAbbreviationsAndConditionalEnding(keys: String, expected: String) {
+        let d = splitting.decide(keys, context: DecisionContext())
+        #expect(d.language == .mixed && d.output == expected, "\(keys) → \(d.output) \(d.explanation)")
+    }
+
+    /// After Korean, unknown TitleCase names also split before `도` and `나` (`Raycast나`, `Esc도`),
+    /// while standalone `Kursk` and `Neleh` still stay English.
+    @Test(arguments: [("Raycastsk", "Raycast나"), ("Esceh", "Esc도"), ("Arasoeh", "Araso도"), ("Arasosk", "Araso나")])
+    func splitsNamePlusDoNaAfterKorean(keys: String, expected: String) {
+        let d = splitting.decide(keys, context: DecisionContext(previousLanguage: .korean))
+        #expect(d.language == .mixed && d.output == expected, "\(keys) → \(d.output) \(d.explanation)")
+    }
+
+    /// One foreign word embedded in a sentence (`[A, A, B]` with `A != B`) doesn't hijack the
+    /// sentence's context for the following word (`머지하지 말고 rebase 해 주세요`, `I love 한글 so`),
+    /// while two consecutive words of `B` switch the sentence to `B`.
+    @Test func multiWordContextWindowPreservesSentenceAcrossSingleForeignWord() {
+        let converter = TextConverter(engine: splitting)
+        #expect(converter.convert("ajwlgkwl akfrh rebase go wntpdy").output == "머지하지 말고 rebase 해 주세요")
+        #expect(converter.convert("ajwlgkwl akfrh rebase feature to main").output == "머지하지 말고 rebase feature to main")
+        #expect(converter.convert("I love gksrmf so much").output == "I love 한글 so much")
+
+        // Japanese sentence with a single embedded English word keeps Japanese context for `sore`.
+        let triSplitting = SplittingEngine(base: trilingual, english: trilingual.english, japanese: trilingual.segmenter)
+        let afterEmbedded = triSplitting.decide("sore", context: DecisionContext(previousLanguage: .english, earlierLanguage: .japanese))
+        #expect(afterEmbedded.language == .japanese && afterEmbedded.output == "それ", "\(afterEmbedded.output) \(afterEmbedded.explanation)")
+        // Core SCOWL 10 English (`you`) still stays English there.
+        let coreEn = triSplitting.decide("you", context: DecisionContext(previousLanguage: .english, earlierLanguage: .japanese))
+        #expect(coreEn.language == .english, "\(coreEn.output) \(coreEn.explanation)")
     }
 
     @Test func escCyclesThroughReadings() {
@@ -367,5 +407,23 @@ let splitting = SplittingEngine(base: sharedEngine, english: sharedEngine.englis
         session.handle(.escape, client: field)
         type("x")
         #expect(learning.pending.isEmpty)
+    }
+
+    @Test func sessionMultiWordContextPreservesSentenceAndUpdatesInPlaceOnCycle() {
+        type("ajwlgkwl akfrh rebase go wntpdy ")
+        #expect(field.text == "머지하지 말고 rebase 해 주세요 ")
+
+        // Cycling the last word updates `recentLanguages` in place instead of pushing a duplicate.
+        field.text = ""; field.cursor = 0
+        session.activate(app: nil)
+        type("ajwlgkwl akfrh rebase ")
+        #expect(session.recentLanguages == [.korean, .korean, .english])
+        #expect(session.earlierLanguage == .korean)
+        _ = session.handle(.escape, client: field)
+        #expect(session.recentLanguages == [.korean, .korean, .korean])
+        #expect(session.earlierLanguage == nil)
+        _ = session.handle(.escape, client: field)
+        #expect(session.recentLanguages == [.korean, .korean, .english])
+        #expect(session.earlierLanguage == .korean)
     }
 }
