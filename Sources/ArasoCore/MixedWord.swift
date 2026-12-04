@@ -10,7 +10,7 @@ public struct MixedWord: Equatable, Sendable {
     /// Particles and endings that commonly attach directly to a (loan)word.
     static let suffixes: Set<String> = Set("""
     에 에서 에게 에는 에서는 에도 에서도 의 을 를 은 는 이 가 도 로 으로 와 과 랑 이랑 하고 한테 까지 부터 만 보다
-    처럼 이나 나 이야 야 이에요 예요 이다 입니다 인데 이라 이라고 라고 으로는 로는 으로도 로도 이고 이지 이랑은
+    처럼 이나 나 이야 야 이에요 예요 이다 입니다 인데 이라 이라고 라고 으로는 로는 으로도 로도 이고 이지 이랑은 면 이면
     했어 했다 했어요 했는데 했고 했지 했음 해서 해야 하는 하면 하고 하기 하게 하다 해 해요 합니다 할 한 함 하자 해줘 해봐
     됐어 됐다 된 되는 되면 돼 돼요 됩니다 같은 같아 적 적인 적으로 스럽게 같이 들 들이 들을 들은 에요 이요 를요 을요
     같은건 같은거 같은게 같은걸 같은데 같다 같네 같아서 같은지 같고 같아요 인가 인지 인데요 인건 인게 인거
@@ -23,7 +23,7 @@ public struct MixedWord: Equatable, Sendable {
         ("을", "를"), ("은", "는"), ("이", "가"), ("과", "와"), ("이랑", "랑"), ("이랑은", "랑은"),
         ("으로", "로"), ("으로는", "로는"), ("으로도", "로도"), ("으론", "론"), ("으로서", "로서"),
         ("이나", "나"), ("이야", "야"), ("이라", "라"), ("이라고", "라고"), ("이라는", "라는"), ("이란", "란"),
-        ("이에요", "예요"),
+        ("이에요", "예요"), ("이면", "면"),
     ]
 
     /// Whether `particle` is the form that follows a word ending as `final` describes:
@@ -143,7 +143,10 @@ public final class SplittingEngine: DecisionEngine, @unchecked Sendable {
         // English word + particle, Korean (github에) or with Japanese on Japanese (githubで),
         // when that reading beats the whole token in one language. Before English + Korean
         // word: beautywo is beauty + を, not beau + 쇼재.
-        switch particles.split(keys, japaneseOn: japanese != nil && context.japanese) {
+        let splitContext = context.previousLanguage?.sentenceLanguage == .korean
+            || context.earlierLanguage?.sentenceLanguage == .korean ? Language.korean : context.previousLanguage?.sentenceLanguage
+        switch particles.split(keys, japaneseOn: japanese != nil && context.japanese,
+                               previousLanguage: splitContext) {
         case .korean(let mixed)?:
             return Decision(language: .mixed, confidence: Self.confidence, output: mixed.text,
                             explanation: "split \(mixed.english)+\(mixed.korean)")
@@ -173,7 +176,8 @@ public final class SplittingEngine: DecisionEngine, @unchecked Sendable {
         // front that is also romaji (pa-tigakita, ra-men) doesn't.
         let segments = keys.split(whereSeparator: Self.joinsWord).map(String.init)
         if base.language == .japanese, RomajiComposer.compose(keys).strayLetters == 0,
-           !(segments.first.map { $0.count >= 3 && english.isKnownWord($0) } ?? false),
+           (context.previousLanguage?.sentenceLanguage == .japanese
+               || !(segments.first.map { $0.count >= 3 && english.isKnownWord($0) } ?? false)),
            !segments.allSatisfy(english.isKnownWord) { return base }
 
         var pieces: [(text: String, letters: Bool)] = []

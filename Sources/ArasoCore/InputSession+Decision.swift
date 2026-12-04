@@ -40,18 +40,18 @@ extension InputSession {
             lastTrace = Trace(keys: keys, previous: previousLanguage, decision: decision, partial: partial)
             return decision
         }
-        var d = engine.decide(keys, context: DecisionContext(previousLanguage: previousLanguage, partial: partial, app: app, japanese: japaneseEnabled))
+        var d = engine.decide(keys, context: DecisionContext(previousLanguage: previousLanguage, earlierLanguage: earlierLanguage, partial: partial, app: app, japanese: japaneseEnabled))
         // A word learned as Japanese while Japanese was on: with it off, the engine without what
         // was learned decides it (sushi stays sushi, not すし). Turned on again, it is learned again.
         if d.language == .japanese, !japaneseEnabled {
-            d = engine.base.decide(keys, context: DecisionContext(previousLanguage: previousLanguage, partial: partial, app: app, japanese: japaneseEnabled))
+            d = engine.base.decide(keys, context: DecisionContext(previousLanguage: previousLanguage, earlierLanguage: earlierLanguage, partial: partial, app: app, japanese: japaneseEnabled))
         }
         // While typing, a consonant at the end may still be waiting for its vowel, which keeps
         // Japanese close and a Korean word under a Strict app's threshold until the word ends
         // (qud: 0.60 while typed, 0.98 at Space). The word as it would go in now decides, so the
         // preview shows what Space commits (병), not English that turns Korean on Space.
         if partial, d.language == .korean, d.confidence < policy.conversionThreshold {
-            let now = engine.decide(keys, context: DecisionContext(previousLanguage: previousLanguage, partial: false, app: app, japanese: japaneseEnabled))
+            let now = engine.decide(keys, context: DecisionContext(previousLanguage: previousLanguage, earlierLanguage: earlierLanguage, partial: false, app: app, japanese: japaneseEnabled))
             if now.language == .korean, now.confidence >= policy.conversionThreshold { d = now }
         }
         // Typed with Caps Lock, keys that are loose jamo throughout, two or more, are an acronym
@@ -252,7 +252,7 @@ extension InputSession {
             noteRun(korean.text)
             keys = back
             syllableStart = nil
-            previousLanguage = .korean
+            pushSentenceLanguage(.korean)
             previewLanguage = nil
             enginePreview = nil
             return true
@@ -296,7 +296,7 @@ extension InputSession {
                   RomajiComposer.compose(front).isClean,
                   // Not an English word with a particle (linderman isn't linで그무).
                   segmenter?.englishWithParticle(front) == nil,
-                  case let decision = engine.decide(front, context: DecisionContext(previousLanguage: previousLanguage, app: app, japanese: japaneseEnabled)),
+                  case let decision = engine.decide(front, context: DecisionContext(previousLanguage: previousLanguage, earlierLanguage: earlierLanguage, app: app, japanese: japaneseEnabled)),
                   decision.language == .japanese, decision.confidence >= 0.9 else { continue }
             keys = front
             let japanese = committedJapanese()
@@ -304,7 +304,7 @@ extension InputSession {
             noteRun(japanese)
             keys = back
             syllableStart = nil
-            previousLanguage = .japanese
+            pushSentenceLanguage(.japanese)
             forced = .korean
             forcedByUser = false
             previewLanguage = nil
@@ -377,7 +377,7 @@ extension InputSession {
         liveKept = nil
         noteBrackets(in: text)
         let word = (keys, text, language, decided)
-        previousLanguage = language.sentenceLanguage
+        pushSentenceLanguage(language)
         keys = ""
         forced = nil
         forcedByUser = false
@@ -502,7 +502,7 @@ extension InputSession {
                                                   : committedReading(commit.keys, as: language) + commit.boundary(in: language)
         client.insertText(text, replacing: range)
         if runText.hasSuffix(commit.text) { runText = String(runText.dropLast(commit.text.count)) + text }
-        if commit.inLine == nil { previousLanguage = language.sentenceLanguage }
+        if commit.inLine == nil { replaceLastSentenceLanguage(language) }
         var changed = Committed(keys: commit.keys, decided: commit.decided, committedAs: commit.committedAs,
                                 language: language, text: text, boundary: commit.boundary, location: commit.location,
                                 previous: commit.previous, learns: commit.learns, typedBoundary: commit.typedBoundary,

@@ -114,7 +114,7 @@ extension InputSession {
         guard forced == nil, ch == "-" || ch == "'", previewLanguage == .english,
               !EnglishModel.shared.isKnownWord(keys),
               RomajiComposer.compose(keys, partial: true).strayLetters == 0 else { return false }
-        let context = DecisionContext(previousLanguage: previousLanguage, partial: true, app: app, japanese: japaneseEnabled)
+        let context = DecisionContext(previousLanguage: previousLanguage, earlierLanguage: earlierLanguage, partial: true, app: app, japanese: japaneseEnabled)
         return engine.decide(keys + String(ch), context: context).language == .japanese
     }
 
@@ -128,7 +128,7 @@ extension InputSession {
         let front = String(keys.dropLast())
         let composed = RomajiComposer.compose(front)
         guard composed.strayLetters == 0, composed.morae >= Self.zMarkMinimumMorae else { return false }
-        let context = DecisionContext(previousLanguage: previousLanguage, partial: false, app: app, japanese: japaneseEnabled)
+        let context = DecisionContext(previousLanguage: previousLanguage, earlierLanguage: earlierLanguage, partial: false, app: app, japanese: japaneseEnabled)
         return engine.decide(front, context: context).language == .japanese
     }
 
@@ -355,7 +355,6 @@ extension InputSession {
         pinned = nil
         syllableStart = nil
         enginePreview = nil
-        previousLanguage = .japanese
         showConversion(client, replacing: prefixRange) // with a prefix: the number, then the phrase
     }
 
@@ -394,24 +393,25 @@ extension InputSession {
         client?.insertText(text, replacing: nil)
         noteRun(text)
         noteBrackets(in: conversion.current.text)
-        previousLanguage = conversion.language.sentenceLanguage
+        pushSentenceLanguage(conversion.language)
         self.conversion = nil
     }
 
     /// Shows the reading as katakana (or hiragana) as the selected "candidate": Return
     /// commits it, Space flips to the other form, typing on commits it and continues.
-    func showKanaForms(_ katakanaFirst: Bool, kana: String? = nil, keys romaji: String? = nil, client: TextClient) {
+    func showKanaForms(_ katakanaFirst: Bool, kana: String? = nil, keys romaji: String? = nil,
+                       committedClause: Bool = false, client: TextClient) {
         let kana = kana ?? japaneseReading(partial: false)
         let forms = [ConversionCandidate(text: RomajiComposer.katakana(kana), kanaCount: kana.count),
                      ConversionCandidate(text: kana, kanaCount: kana.count)]
-        conversion = Conversion(kana: kana, keys: romaji ?? keys, candidates: katakanaFirst ? forms : forms.reversed(), selected: 0)
+        conversion = Conversion(kana: kana, keys: romaji ?? keys, candidates: katakanaFirst ? forms : forms.reversed(),
+                                selected: 0, committedClause: committedClause)
         keys = ""
         forced = nil
         forcedByUser = false
         pinned = nil
         syllableStart = nil
         enginePreview = nil
-        previousLanguage = .japanese
         showConversion(client)
     }
 
@@ -437,7 +437,8 @@ extension InputSession {
         let candidates = conversionCandidates(for: clause).filter { $0.kanaCount == clause.count }
         guard !candidates.isEmpty else { return nil }
         return Conversion(kana: conversion.kana, keys: conversion.keys, candidates: candidates, selected: 0,
-                          userForced: conversion.userForced, numberPrefix: conversion.numberPrefix)
+                          userForced: conversion.userForced, numberPrefix: conversion.numberPrefix,
+                          committedClause: conversion.committedClause)
     }
 
     /// Handles candidate selection and Japanese clause resizing, including shifted arrows. Input
@@ -485,7 +486,8 @@ extension InputSession {
                 return false
             }
             self.conversion = nil
-            showKanaForms(key == .katakana, kana: conversion.kana, keys: conversion.keys, client: client)
+            showKanaForms(key == .katakana, kana: conversion.kana, keys: conversion.keys,
+                          committedClause: conversion.committedClause, client: client)
             return true
 
         case .escape, .cycle, .delete:
@@ -505,7 +507,7 @@ extension InputSession {
                 client.insertText(text, replacing: nil)
                 noteRun(text)
                 noteBrackets(in: text)
-                previousLanguage = .japanese
+                if !text.isEmpty || conversion.committedClause { pushSentenceLanguage(.japanese) }
                 return true
             }
             // "Back to kana" means kana, also with live conversion; Delete goes on with it.
@@ -522,7 +524,7 @@ extension InputSession {
                 let text = key == .delete ? String(kana.dropLast()) : kana
                 client.insertText(text, replacing: nil)
                 noteRun(text)
-                previousLanguage = .japanese
+                if !text.isEmpty || conversion.committedClause { pushSentenceLanguage(.japanese) }
                 return true
             }
             keys = conversion.keys
@@ -571,15 +573,20 @@ extension InputSession {
         noteBrackets(in: candidate.text)
         let rest = String(conversion.kana.dropFirst(candidate.kanaCount))
         self.conversion = nil
-        guard !rest.isEmpty else { return }
+        guard !rest.isEmpty else {
+            pushSentenceLanguage(.japanese)
+            return
+        }
         let restKeys = Self.keys(conversion.keys, after: max(0, candidate.kanaCount - conversion.numberPrefix.count))
         let candidates = conversionCandidates(for: rest)
         if candidates.isEmpty {
             client.insertText(rest, replacing: nil)
             noteRun(rest)
+            pushSentenceLanguage(.japanese)
         } else {
             // The rest is the engine's Japanese, not something the user corrected.
-            self.conversion = Conversion(kana: rest, keys: restKeys, candidates: candidates, selected: 0)
+            self.conversion = Conversion(kana: rest, keys: restKeys, candidates: candidates, selected: 0,
+                                         committedClause: true)
             showConversion(client)
         }
     }

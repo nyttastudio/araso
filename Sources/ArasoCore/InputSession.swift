@@ -164,6 +164,8 @@ public final class InputSession {
         /// Japanese for kana→kanji; Korean or English for a shortcut's phrases (ㅈㅅ entered more
         /// than once), which go in with the space that offered them and teach the converter nothing.
         var language = Language.japanese
+        /// An earlier clause of this phrase was already inserted (`commitCandidate` with `rest` left).
+        var committedClause = false
 
         public var current: ConversionCandidate { candidates[selected] }
         /// How many candidates the window shows at a time, numbered 1 to 9 for the digit keys.
@@ -348,7 +350,48 @@ public final class InputSession {
     /// if the word leaves Japanese, so English doesn't get an apostrophe nobody typed.
     var addedNMarker = false
     var previousLanguage: Language? {
-        didSet { if previousLanguage == nil { openBrackets.removeAll() } } // a new context
+        didSet {
+            if previousLanguage == nil {
+                openBrackets.removeAll()
+                recentLanguages.removeAll()
+            }
+        } // a new context
+    }
+    /// Last up to three committed sentence languages since the last context reset, oldest first.
+    var recentLanguages: [Language] = []
+
+    /// Records a newly committed word's sentence language in the multi-word context window.
+    func pushSentenceLanguage(_ language: Language) {
+        let lang = language.sentenceLanguage
+        previousLanguage = lang
+        recentLanguages.append(lang)
+        if recentLanguages.count > 3 { recentLanguages.removeFirst(recentLanguages.count - 3) }
+    }
+
+    /// Updates the most recently committed word's sentence language in place (switch, guess, undo).
+    func replaceLastSentenceLanguage(_ language: Language) {
+        replaceRecentSentenceLanguages(dropping: 1, with: language, count: 1)
+    }
+
+    /// Replaces `dropping` already-recorded tail entries with `count` entries of `language`
+    /// (fixing several committed words replaces all of them; fixing a newly typed word drops 0 and
+    /// appends 1).
+    func replaceRecentSentenceLanguages(dropping: Int, with language: Language, count: Int) {
+        let lang = language.sentenceLanguage
+        previousLanguage = lang
+        let drop = min(dropping, recentLanguages.count)
+        if drop > 0 { recentLanguages.removeLast(drop) }
+        recentLanguages.append(contentsOf: repeatElement(lang, count: count))
+        if recentLanguages.count > 3 { recentLanguages.removeFirst(recentLanguages.count - 3) }
+    }
+
+    /// The surrounding sentence's language when the last word is a single foreign word embedded in
+    /// it (`[A, A, B]` with `A != B`, e.g. `머지하지 말고 rebase 해`).
+    var earlierLanguage: Language? {
+        guard recentLanguages.count == 3,
+              recentLanguages[0] == recentLanguages[1],
+              recentLanguages[0] != recentLanguages[2] else { return nil }
+        return recentLanguages[0]
     }
     var lastCommit: Committed?
     /// The word just committed, switched, then ← or → where the mark waits for the app's caret move
@@ -925,7 +968,7 @@ public final class InputSession {
                                    location: location, previous: previous, learns: !inURLRun,
                                    guessed: fix?.keys, fixedTo: fix?.keys)
             if fix != nil {
-                previousLanguage = .korean
+                replaceLastSentenceLanguage(.korean)
                 fixedSlip = text
             }
             noteRun(text + String(ch))
@@ -1013,7 +1056,7 @@ public final class InputSession {
             converter?.learn(conversion.current, for: conversion.kana)
             self.conversion = nil
             keys = ""
-            previousLanguage = .japanese
+            pushSentenceLanguage(.japanese)
             return
         }
         guard !keys.isEmpty else { heldBoundary = nil; return }

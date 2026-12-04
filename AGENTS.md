@@ -89,15 +89,22 @@ guards; an entry limited to apps applies to the keys as a whole, by `DecisionCon
   (`PC카톡`) switch language at `switchCost`; an ordinary word and a Korean word (`hello월드`) pay
   `wordSwitchCost`, tuned so no word of `en_50k.txt` splits; that cut is also the bar a particle split
   has to clear, at the same cost (Lega + 새를 must not bar Legato + 를). An unknown word written as a
-  name (a capital, then lowercase: Araso, Esc) pays no `unknownFront` before a core particle
-  (`afterNameParticles`: not 도/나/이 or an ending, whose keys end names: Neleh, Kursk, Jordi, Thiago).
-  What's left as shape checks there:
+  name (a capital, then lowercase: Araso, Esc, Qt) pays no `unknownFront` before a core particle
+  (`afterNameParticles`: not 도/나/이 or an ending, whose keys end names: Neleh, Kursk, Jordi, Thiago;
+  after Korean, 도/나/이/이나 are included too so `Raycast나`, `Esc도` split). Two-letter consonant-only
+  lowercase listed acronyms (`ms`, `kb`, `px`) and two-letter TitleCase names (`Qt`) also split before
+  Korean particles when the front doesn't read as clean Hangul, and broken Hangul (stray jamo mixed
+  with syllables: `ㄴ노로`, `ㅋ노의`, `ㅡㄴ입니다`) pays `Weights.brokenKorean` so `ssh로`/`zsh의`/`ms입니다`
+  split while Korean typos (`ㅂ책은`) stay Korean. What's left as shape checks there:
   clean romaji and Korean throughout stay whole, and an acronym a lingering Shift could explain
   (`TM`, `EU`) needs an unseen syllable (`뗘`) and a known word after it. Fix a wrong split there,
   by the scores or the word lists, not with a rule for the case; the weights were tuned with
   `tools/eval_particles.py` and the wrong-split checks below.
 - `HeuristicEngine` scores the keys per keystroke as English, Korean and Japanese, then nudges
-  toward the previous word's language, less (`switchBiasFactor`) when the keys are a word of
+  toward the previous word's language (or, when a single foreign word sits inside a sentence of
+  another language — `[A, A, B]` with `A != B`, `DecisionContext.earlierLanguage` from
+  `InputSession.recentLanguages`, e.g. `머지하지 말고 rebase 해`, `I love 한글 so`, `これは API それ` —
+  softens `B`'s pull to `0.25x` and keeps `0.5x` from `A`), less (`switchBiasFactor`) when the keys are a word of
   another language: a known English word (not a rare one, SCOWL above `extraLevel`, against a
   Korean word on the same keys: `ths` 손), a known Korean word, or clean kana of 4+ at
   `japanesePhrase`'s score (`inumanisentaku` after English). In Japanese context, clean 2+ kana

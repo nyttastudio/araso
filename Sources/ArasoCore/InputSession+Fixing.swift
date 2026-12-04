@@ -709,7 +709,7 @@ extension InputSession {
             if let before = fixing.revert {
                 forgetRecent(from: before.location)
                 lastCommit = before
-                previousLanguage = before.language.sentenceLanguage
+                replaceLastSentenceLanguage(before.language)
             }
             return true
 
@@ -1090,7 +1090,8 @@ extension InputSession {
         recent = updated + later.map { $0.moved(by: delta) }
         if later.isEmpty, fixing.count == fixing.pieces.count, !partial,
            fixing.trailing.allSatisfy(\.isWhitespace) {
-            previousLanguage = fixing.language.sentenceLanguage
+            let existing = fixing.typedKeys == nil ? fixing.pieces.count : 0
+            replaceRecentSentenceLanguages(dropping: existing, with: fixing.language, count: fixing.pieces.count)
         }
         resetRun()
         // The line ends with the fixed words, the caret back after the last one's space: a switch key

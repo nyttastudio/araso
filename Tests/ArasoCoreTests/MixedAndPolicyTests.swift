@@ -204,9 +204,49 @@ let splitting = SplittingEngine(base: sharedEngine, english: sharedEngine.englis
                       "cartman", "Cartman", "stuntman", "comstock", "wolfsbane", "hasansowo", "nonakawo",
                       // Names ending in the keys of 도, 나, 이, 해 (eh, sk, di, go) stay whole: the name
                       // allowance covers core particles only.
-                      "Neleh", "Kursk", "Jordi", "Thiago", "Hidalgo", "Rinaldi"])
+                      "Neleh", "Kursk", "Jordi", "Thiago", "Hidalgo", "Rinaldi",
+                      // Real words/names must not split on 2-letter acronyms or `면` (aus).
+                      "kraus", "mork", "sark", "lago", "Bork", "qcordms"])
     func leavesWholeWordsAlone(keys: String) {
         #expect(splitting.decide(keys, context: DecisionContext()).language != .mixed)
+    }
+
+    /// Lowercase consonant-only tech abbreviations (ms, ssh, zsh, kb, px), 2-letter TitleCase
+    /// names (Qt, Go), and the `면`/`이면` conditional ending split cleanly.
+    @Test(arguments: [
+        ("ASCIIaus", "ASCII면"), ("PRdlaus", "PR이면"), ("JSONdlaus", "JSON이면"), ("Gitdlaus", "Git이면"),
+        ("msdlqslek", "ms입니다"), ("msdlrh", "ms이고"), ("sshfh", "ssh로"), ("zshdml", "zsh의"),
+        ("kbfh", "kb로"), ("pxfh", "px로"), ("Qtrk", "Qt가"),
+    ])
+    func splitsTechAbbreviationsAndConditionalEnding(keys: String, expected: String) {
+        let d = splitting.decide(keys, context: DecisionContext())
+        #expect(d.language == .mixed && d.output == expected, "\(keys) → \(d.output) \(d.explanation)")
+    }
+
+    /// After Korean, unknown TitleCase names also split before `도` and `나` (`Raycast나`, `Esc도`),
+    /// while standalone `Kursk` and `Neleh` still stay English.
+    @Test(arguments: [("Raycastsk", "Raycast나"), ("Esceh", "Esc도"), ("Arasoeh", "Araso도"), ("Arasosk", "Araso나")])
+    func splitsNamePlusDoNaAfterKorean(keys: String, expected: String) {
+        let d = splitting.decide(keys, context: DecisionContext(previousLanguage: .korean))
+        #expect(d.language == .mixed && d.output == expected, "\(keys) → \(d.output) \(d.explanation)")
+    }
+
+    /// One foreign word embedded in a sentence (`[A, A, B]` with `A != B`) doesn't hijack the
+    /// sentence's context for the following word (`머지하지 말고 rebase 해 주세요`, `I love 한글 so`),
+    /// while two consecutive words of `B` switch the sentence to `B`.
+    @Test func multiWordContextWindowPreservesSentenceAcrossSingleForeignWord() {
+        let converter = TextConverter(engine: splitting)
+        #expect(converter.convert("ajwlgkwl akfrh rebase go wntpdy").output == "머지하지 말고 rebase 해 주세요")
+        #expect(converter.convert("ajwlgkwl akfrh rebase feature to main").output == "머지하지 말고 rebase feature to main")
+        #expect(converter.convert("I love gksrmf so much").output == "I love 한글 so much")
+
+        // Japanese sentence with a single embedded English word keeps Japanese context for `sore`.
+        let triSplitting = SplittingEngine(base: trilingual, english: trilingual.english, japanese: trilingual.segmenter)
+        let afterEmbedded = triSplitting.decide("sore", context: DecisionContext(previousLanguage: .english, earlierLanguage: .japanese))
+        #expect(afterEmbedded.language == .japanese && afterEmbedded.output == "それ", "\(afterEmbedded.output) \(afterEmbedded.explanation)")
+        // Core SCOWL 10 English (`you`) still stays English there.
+        let coreEn = triSplitting.decide("you", context: DecisionContext(previousLanguage: .english, earlierLanguage: .japanese))
+        #expect(coreEn.language == .english, "\(coreEn.output) \(coreEn.explanation)")
     }
 
     @Test func escCyclesThroughReadings() {
@@ -367,5 +407,118 @@ let splitting = SplittingEngine(base: sharedEngine, english: sharedEngine.englis
         session.handle(.escape, client: field)
         type("x")
         #expect(learning.pending.isEmpty)
+    }
+
+    @Test func sessionMultiWordContextPreservesSentenceAndUpdatesInPlaceOnCycle() {
+        type("ajwlgkwl akfrh rebase go wntpdy ")
+        #expect(field.text == "머지하지 말고 rebase 해 주세요 ")
+    }
+
+    @Test func cyclingLastWordUpdatesRecentLanguagesInPlace() {
+        type("ajwlgkwl akfrh rebase ")
+        #expect(session.recentLanguages == [.korean, .korean, .english])
+        #expect(session.earlierLanguage == .korean)
+        _ = session.handle(.escape, client: field)
+        #expect(session.recentLanguages == [.korean, .korean, .korean])
+        #expect(session.earlierLanguage == nil)
+        _ = session.handle(.escape, client: field)
+        #expect(session.recentLanguages == [.korean, .korean, .english])
+        #expect(session.earlierLanguage == .korean)
+    }
+
+    @Test func fixingTypedWordAppendsRecentLanguageAndMultiWordFixUpdatesAll() {
+        field.insertsOverMarked = true
+        // Fixing a newly typed word (switch + → starts a whole-word fix, Enter confirms it) appends
+        // its language instead of overwriting the previous word.
+        type("ajwlgkwl akfrh rebase")
+        #expect(session.handle(.cycle, client: field))
+        #expect(session.handle(.right, client: field))
+        #expect(session.handle(.enter, client: field))
+        #expect(session.recentLanguages == [.korean, .korean, .korean])
+
+        // Fixing two already-committed words to English updates both tail entries.
+        let field2 = FakeTextField()
+        field2.insertsOverMarked = true
+        session.activate(app: nil)
+        for ch in "ajwlgkwl akfrh dkssud " {
+            let handled = ch.isASCII && ch.isLetter ? session.handle(.letter(ch), client: field2)
+                                                    : session.handle(.printable(ch), client: field2)
+            if !handled { field2.insertText(String(ch), replacing: nil) }
+        }
+        #expect(session.recentLanguages == [.korean, .korean, .korean])
+        field2.cursor = 5 // inside `말고` (2nd of 3 words)
+        #expect(session.handle(.cycle, client: field2))
+        #expect(session.handle(.right, client: field2)) // grow clause to cover `말고 안녕` (2 words)
+        #expect(session.handle(.enter, client: field2))
+        #expect(session.recentLanguages == [.korean, .english, .english])
+        #expect(session.earlierLanguage == nil)
+
+        // Fixing the just-committed word (`startFixingCommitted`: switch + → + Enter) replaces the
+        // existing tail entry rather than appending a duplicate.
+        let field3 = FakeTextField()
+        field3.insertsOverMarked = true
+        session.activate(app: nil)
+        for ch in "hello akfrh dkssud " {
+            let handled = ch.isASCII && ch.isLetter ? session.handle(.letter(ch), client: field3)
+                                                    : session.handle(.printable(ch), client: field3)
+            if !handled { field3.insertText(String(ch), replacing: nil) }
+        }
+        #expect(session.recentLanguages == [.english, .korean, .korean])
+        #expect(session.handle(.cycle, client: field3))  // 안녕 → dkssud (English)
+        #expect(session.handle(.right, client: field3))  // enters startFixingCommitted
+        #expect(session.handle(.enter, client: field3))
+        #expect(session.recentLanguages == [.english, .korean, .english])
+        #expect(session.earlierLanguage == nil)
+    }
+
+    @Test func japaneseConversionRecordsRecentLanguageOnceAndNotOnCancel() {
+        let store = FileManager.default.temporaryDirectory.appendingPathComponent("araso-conv-ctx-\(UUID().uuidString).json")
+        let engine = DictionaryEngine(base: SplittingEngine(base: trilingual, english: trilingual.english, japanese: trilingual.segmenter),
+                                      english: trilingual.english, korean: trilingual.korean, japaneseParticles: true, storeURL: store)
+        let jaSession = InputSession(engine: engine, converter: FakeConverter(), japaneseEnabled: true)
+        let jaField = FakeTextField()
+        func jaType(_ s: String) {
+            for ch in s {
+                let handled = ch.isASCII && ch.isLetter ? jaSession.handle(.letter(ch), client: jaField)
+                                                        : jaSession.handle(.printable(ch), client: jaField)
+                if !handled { jaField.insertText(String(ch), replacing: nil) }
+            }
+        }
+
+        // Cancelling conversion with Esc leaves `recentLanguages` untouched, and committing via Enter pushes once.
+        jaType("ajwlgkwl akfrh kyouha ")
+        #expect(jaSession.recentLanguages == [.korean, .korean])
+        _ = jaSession.handle(.escape, client: jaField)
+        #expect(jaSession.recentLanguages == [.korean, .korean])
+        jaType(" ")
+        _ = jaSession.handle(.enter, client: jaField)
+        #expect(jaSession.recentLanguages == [.korean, .korean, .japanese])
+
+        // Committing conversion by typing the next letter also pushes once (not twice).
+        jaField.text = ""; jaField.cursor = 0
+        jaSession.activate(app: nil)
+        jaType("ajwlgkwl akfrh kyouha ")
+        #expect(jaSession.recentLanguages == [.korean, .korean])
+        jaType("d") // commits conversion, starts typing next word
+        #expect(jaSession.recentLanguages == [.korean, .korean, .japanese])
+
+        // Deleting a 1-character kana-forms conversion to empty does not push a bogus `.japanese` entry.
+        let jaSession2 = InputSession(engine: engine, converter: FakeConverter(), japaneseEnabled: true)
+        let jaField2 = FakeTextField()
+        for ch in "hello world " {
+            let handled = ch.isASCII && ch.isLetter ? jaSession2.handle(.letter(ch), client: jaField2)
+                                                    : jaSession2.handle(.printable(ch), client: jaField2)
+            if !handled { jaField2.insertText(String(ch), replacing: nil) }
+        }
+        #expect(jaSession2.recentLanguages == [.english, .english])
+        _ = jaSession2.handle(.letter("a"), client: jaField2)
+        for _ in 0..<3 where jaSession2.previewLanguage != .japanese {
+            _ = jaSession2.handle(.cycle, client: jaField2)
+        }
+        _ = jaSession2.handle(.katakana, client: jaField2) // opens 1-char kana-forms conversion (ア)
+        #expect(jaSession2.conversion != nil)
+        _ = jaSession2.handle(.delete, client: jaField2)   // deletes to empty string
+        #expect(jaSession2.conversion == nil)
+        #expect(jaSession2.recentLanguages == [.english, .english])
     }
 }

@@ -17,13 +17,18 @@ public struct TextConverter: Sendable {
         var words: [Word] = []
         var token = ""
         var previous: Language?
+        var recent: [Language] = []
 
         func flushToken() {
             guard !token.isEmpty else { return }
-            let decision = engine.decide(token, context: DecisionContext(previousLanguage: previous))
+            let earlier = recent.count == 3 && recent[0] == recent[1] && recent[0] != recent[2] ? recent[0] : nil
+            let decision = engine.decide(token, context: DecisionContext(previousLanguage: previous, earlierLanguage: earlier))
             output += decision.output
             words.append(Word(keys: token, decision: decision))
-            previous = decision.language.sentenceLanguage
+            let lang = decision.language.sentenceLanguage
+            previous = lang
+            recent.append(lang)
+            if recent.count > 3 { recent.removeFirst(recent.count - 3) }
             token = ""
         }
 
@@ -33,7 +38,10 @@ public struct TextConverter: Sendable {
             } else {
                 flushToken()
                 output.append(ch)
-                if ch.isNewline { previous = nil }
+                if ch.isNewline {
+                    previous = nil
+                    recent.removeAll()
+                }
             }
         }
         flushToken()
