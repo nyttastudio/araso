@@ -126,26 +126,33 @@ public final class EnglishModel: @unchecked Sendable {
     public func level(_ token: String) -> Int? {
         let w = token.lowercased().filter { $0 != "'" }
         if let level = levels[w] { return level }
-        var best: Int?
+        var matched = false
         // SCOWL lists the inflections of its words, so a guessed one counts only for a stem the
         // list itself ranks above its rarest known level: thru (50, and 35 only as one of
         // `commonWords`) + s is no word, and thrus is 소견.
         func consider(_ stem: String) {
-            if let l = (stemLevels ?? levels)[stem], l < Self.knownLevel { best = min(best ?? l, l) }
+            if let l = (stemLevels ?? levels)[stem], l < Self.knownLevel { matched = true }
         }
         // Stems of 3+ letters: ths isn't the+s, ehs isn't eh+s.
-        for suffix in ["s", "es", "ed", "d", "ing", "ly", "er", "ers", "est"] where w.count > suffix.count + 2 && w.hasSuffix(suffix) {
+        // Silent-e restoration and consonant undoubling only apply to vowel-initial suffixes
+        // (so shaks isn't shake+s, and bare -d doesn't turn them into themd).
+        for suffix in ["es", "ed", "ing", "er", "ers", "est"] where w.count > suffix.count + 2 && w.hasSuffix(suffix) {
             let stem = String(w.dropLast(suffix.count))
             consider(stem)
             consider(stem + "e")
             // running → run, stopped → stop
             if let last = stem.last, stem.dropLast().last == last { consider(String(stem.dropLast())) }
         }
+        for suffix in ["s", "ly"] where w.count > suffix.count + 2 && w.hasSuffix(suffix) {
+            consider(String(w.dropLast(suffix.count)))
+        }
         // stories → story, denied → deny, heavier → heavy
         for suffix in ["ies", "ied", "ier", "iest", "iers"] where w.count > suffix.count + 1 && w.hasSuffix(suffix) {
             consider(String(w.dropLast(suffix.count)) + "y")
         }
-        return best
+        // Unlisted guessed inflections (travelling, maths, thans) stay known English, but at the
+        // rarest known level so bogus forms (thans = than+s) yield to a Korean word after Korean.
+        return matched ? Self.knownLevel : nil
     }
 
     /// A word people use (SCOWL level ≤ 50, or one of `commonWords`).

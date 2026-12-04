@@ -145,12 +145,27 @@ let sharedEngine = HeuristicEngine()
         #expect(d.language == .korean && d.output == "촉매", "\(d.output) \(d.explanation)")
     }
 
-    @Test(arguments: ["work", "ahem", "claus"])
+    /// Everyday English words spelling a Korean vocabulary word stay English even after Korean.
+    @Test(arguments: ["work"])
     func englishWordsSpellingVocabularyStayEnglish(word: String) {
-        for previous in [nil, Language.korean] {
+        for previous in [nil, Language.korean, .english] {
             let d = sharedEngine.decide(word, context: DecisionContext(previousLanguage: previous))
             #expect(d.language == .english, "\(word) after \(String(describing: previous)) → \(d.output) \(d.explanation)")
         }
+    }
+
+    /// Rare English words (SCOWL 40-50, or unlisted guessed inflections) colliding with a common
+    /// Korean vocabulary word follow context: English standalone and after English, Korean after
+    /// Korean.
+    @Test(arguments: [("ahem", "모드"), ("claus", "치면"), ("flan", "리무"), ("dirks", "야간"), ("thans", "소문")])
+    func rareEnglishWordsSpellingVocabularyFollowContext(keys: String, korean: String) {
+        for previous in [nil, Language.english] {
+            let d = sharedEngine.decide(keys, context: DecisionContext(previousLanguage: previous))
+            #expect(d.language == .english, "\(keys) after \(String(describing: previous)) → \(d.output) \(d.explanation)")
+        }
+        let afterKorean = sharedEngine.decide(keys, context: DecisionContext(previousLanguage: .korean))
+        #expect(afterKorean.language == .korean && afterKorean.output == korean,
+                "\(keys) after korean → \(afterKorean.output) \(afterKorean.explanation)")
     }
 
     /// A capital after the first letter that the capital rule let through is a Korean shift key
@@ -185,7 +200,7 @@ let sharedEngine = HeuristicEngine()
     /// ranks above its rarest level: thru (50, 35 as a `commonWords` slang word) + s and ahem
     /// (50) + s are no words, and their keys are 소견 and 모든. travelling and maths, from
     /// commoner stems the list lacks the form of, still are.
-    @Test(arguments: [("thrus", "소견"), ("ahems", "모든")])
+    @Test(arguments: [("thrus", "소견"), ("ahems", "모든"), ("themd", "소등"), ("shaks", "노만")])
     func noGuessedInflectionOfARareStem(keys: String, expected: String) {
         #expect(!EnglishModel.shared.isKnownWord(keys))
         let d = sharedEngine.decide(keys, context: DecisionContext())

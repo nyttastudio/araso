@@ -218,6 +218,7 @@ public final class HeuristicEngine: DecisionEngine, @unchecked Sendable {
         // way of typing work: no dictionary floor, and a Korean word the keys spell gets its own. A
         // leading capital (Eh) or a lingering one on another key (THe) is still the word.
         let known = english.isKnownWord(keys) && !keys.dropFirst().contains { $0.isUppercase && DubeolsikLayout.isKoreanShiftKey($0) }
+        let rareEnglish = known && (english.level(keys) ?? 0) > EnglishModel.extraLevel
         if known {
             // Short dictionary words collide with real Korean (go=해, so=내, do=애),
             // so they get a weaker boost and leave room for context to decide.
@@ -225,7 +226,7 @@ public final class HeuristicEngine: DecisionEngine, @unchecked Sendable {
             // to, so, go, do: everyday English just above a one-syllable Korean word (새, 내,
             // 해, 애), so they stay English unless the previous word was Korean.
             if keys.count == 2, english.isCommonWord(keys) { floor = koreanKnownFloor.short + 0.1 }
-            if (english.level(keys) ?? 0) > EnglishModel.extraLevel { floor -= rareWordFloorPenalty }
+            if rareEnglish { floor -= rareWordFloorPenalty }
             e = max(e, floor)
         }
         if keys.contains(where: { !$0.isLetter }) { e -= 3 } // "ra-men", "kan'i" aren't English
@@ -236,8 +237,19 @@ public final class HeuristicEngine: DecisionEngine, @unchecked Sendable {
                 || (!known && (korean.isVocabularyWord($0.composition.text) || korean.isRareVocabularyWord($0.composition.text)
                     || korean.isKnownStem($0.composition.text))))
         } ?? false
+        // A Korean vocabulary word (count >= 10) colliding with a rare SCOWL 40-50 English word
+        // (claus=치면, ahem=모드, flan=리무, dirks=야간, thans=소문) gets a floor just below the
+        // rare English floor: standalone and after English stay English, while after Korean flips
+        // to Korean.
+        let vocabAgainstRareEnglish = !knownKorean && rareEnglish && k.map {
+            $0.composition.strayJamo.isEmpty && korean.isVocabularyWord($0.composition.text)
+        } == true
         if let score = k, knownKorean {
             let floor = score.composition.syllables.count >= 2 ? koreanKnownFloor.long : koreanKnownFloor.short
+            k = KoreanModel.Score(averageLogProbability: max(score.averageLogProbability, floor), composition: score.composition)
+        } else if let score = k, vocabAgainstRareEnglish {
+            let floor = (score.composition.syllables.count >= 2 ? koreanKnownFloor.long : koreanKnownFloor.short)
+                - rareWordFloorPenalty - 0.1
             k = KoreanModel.Score(averageLogProbability: max(score.averageLogProbability, floor), composition: score.composition)
         }
         // A dictionary English word may already be complete, and so are chat jamo (ㅜㅜ): score
@@ -276,8 +288,9 @@ public final class HeuristicEngine: DecisionEngine, @unchecked Sendable {
         if let previous = context.previousLanguage?.sentenceLanguage, let i = scores.firstIndex(where: { $0.0 == previous }) {
             var bias = previous == .japanese ? japaneseContextBias : contextBias
             // A rare English word (ths, dork, aha: SCOWL above `extraLevel`) doesn't hold the pull
-            // against a Korean word on the same keys (손, 애가, 몸).
-            let knownEnglish = known && (!knownKorean || (english.level(keys) ?? 0) <= EnglishModel.extraLevel)
+            // against a Korean word on the same keys (손, 애가, 몸), nor pull away from Korean
+            // against a Korean vocabulary word (치면, 모드, 리무, 야간).
+            let knownEnglish = known && ((!knownKorean && !vocabAgainstRareEnglish) || !rareEnglish)
             // Judged on the finished reading while typing too: the preview must show what Space commits,
             // a kana score without the end of the phrase runs higher (ふっりれき passed as one), and a
             // last n is pending while typing, so the partial reading of すみません isn't clean.
