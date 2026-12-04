@@ -3281,7 +3281,11 @@ public final class InputSession {
             var language = decision.language
             // Hysteresis: a weak flip on one keystroke (わた → "wat" → わたし) isn't shown,
             // except into a dictionary English word, which is what Space/Return will commit.
-            if let shown = previewLanguage, shown != language, keys.count > 1, !isWeakFlipAllowed(to: decision, from: shown) {
+            // An arrow alone (zl →) holds nothing: the key typed on is read afresh (hello 킹 went
+            // in as hello →d, the arrow's 0.99 held against a Korean a little under the bar).
+            if let shown = previewLanguage, shown != language, keys.count > 1,
+               !(shown == .japanese && RomajiComposer.isArrowAlone(String(keys.dropLast()))),
+               !isWeakFlipAllowed(to: decision, from: shown) {
                 language = shown
             }
             previewLanguage = language
