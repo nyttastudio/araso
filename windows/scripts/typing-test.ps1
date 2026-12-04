@@ -305,8 +305,26 @@ function Forget-Learned {
 # typed again, up to twice, on either runner, and a case that never got the front is the runner's.
 # A try that comes out wrong shows the log written during it: the log's end alone, printed once at
 # the end, had long lost an early case's lines.
+# What comes after the keys (a switch key, a hold) waits until their words are in the field, as a
+# person sees a word before switching it. While WSL's terminal starts, the ARM64 runner's field took
+# the keys late and all at once, the hold with them: right Alt held 650 ms went down and up 16 ms
+# apart to the text service, and 469 ms on another run (v0.6.4's tag, 2026-12-04), a tap either way,
+# since a hold is timed as its events are handled. The tap listed the readings and the 1 picked
+# clekkr. A try that comes out wrong with another window in front (that terminal came forward
+# 190 ms into the hold, and took the 1) is the runner's too: typed again, as one that never got
+# the front is.
 $script:unfocused = @()
 function Log-Length { if (Test-Path $log) { @(Get-Content $log).Count } else { 0 } }
+function Await-Words($field, [string]$keys, [string]$kind) {
+    if (-not $keys.EndsWith(" ")) { return }
+    $words = $keys.Split(" ").Count - 1
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    while (([string](& $field.read)).Split(" ").Count - 1 -lt $words) {
+        if ($clock.Elapsed.TotalSeconds -ge 3) { Write-Host "${kind}: the words aren't in the field after 3 s"; return }
+        Start-Sleep -Milliseconds 50
+    }
+    if ($clock.ElapsedMilliseconds -ge 300) { Write-Host "${kind}: the words were in the field after $($clock.ElapsedMilliseconds) ms" }
+}
 function Case([string]$keys, [string]$expected, [scriptblock]$after, [string]$kind = "notepad") {
     $attempts = 2
     $unready = 0
@@ -323,9 +341,10 @@ function Case([string]$keys, [string]$expected, [scriptblock]$after, [string]$ki
             return $false
         }
         Send-Keys $keys
-        if ($after) { & $after }
+        if ($after) { Await-Words $field $keys $kind; & $after }
         Start-Sleep -Milliseconds 800
-        if ([Keys]::GetForegroundWindow() -ne $window) { Write-Host "${kind}: no longer in front after the keys" }
+        $lost = [Keys]::GetForegroundWindow() -ne $window
+        if ($lost) { Write-Host "${kind}: no longer in front after the keys, $(Front-Window) is" }
         # Read again for a moment while it differs: a read that met the field's write is read as nothing.
         $clock = [Diagnostics.Stopwatch]::StartNew()
         while (($text = & $field.read) -ne $expected -and $clock.Elapsed.TotalSeconds -lt 3) { Start-Sleep -Milliseconds 100 }
@@ -335,6 +354,10 @@ function Case([string]$keys, [string]$expected, [scriptblock]$after, [string]$ki
             Write-Host "--- araso.log while it was typed"
             Get-Content $log | Select-Object -Skip $mark | Select-String -NotMatch "scan code" | Select-Object -First 200 | Out-Host
             Write-Host "---"
+        }
+        if ($text -ne $expected -and $lost -and ++$unready -le 2) {
+            Write-Host "${kind}: again, the field lost the front while it was typed"
+            $attempt--; continue
         }
         if ($text -eq $expected -or $attempt -ge $attempts) { return $text -eq $expected }
         Write-Host "${kind}: again"
