@@ -35,8 +35,24 @@ public static class Keys {
     public static string Title(IntPtr window) { var text = new StringBuilder(256); GetWindowText(window, text, 256); return text.ToString(); }
     [DllImport("user32.dll")] public static extern IntPtr GetKeyboardLayout(uint thread);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+    /// The field a case types into, and the first other window seen in front of it: looked at as
+    /// each key goes out, since a window may come forward, take a key and go between two looks.
+    public static IntPtr Field = IntPtr.Zero;
+    public static bool Strayed = false;
+    public static uint StrayProcess = 0;
+    public static string StrayTitle = "";
+    public static void Watch(IntPtr field) { Field = field; Strayed = false; StrayProcess = 0; StrayTitle = ""; }
+    public static void Look() {
+        if (Field == IntPtr.Zero || Strayed) return;
+        IntPtr front = GetForegroundWindow();
+        if (front == IntPtr.Zero || front == Field) return;
+        Strayed = true;
+        GetWindowThreadProcessId(front, out StrayProcess);
+        StrayTitle = Title(front);
+    }
     const uint SCANCODE = 0x8, KEYUP = 0x2, EXTENDED = 0x1;
     public static void Key(ushort scan, bool up, bool extended) {
+        Look();
         var input = new INPUT[1];
         input[0].type = 1;
         input[0].ki.wScan = scan;
@@ -45,6 +61,7 @@ public static class Keys {
     }
     /// A key by its virtual-key code, as a Korean keyboard's 한/영 and 한자 keys arrive.
     public static void Virtual(ushort vk, bool up) {
+        Look();
         var input = new INPUT[1];
         input[0].type = 1;
         input[0].ki.wVk = vk;
@@ -305,8 +322,28 @@ function Forget-Learned {
 # typed again, up to twice, on either runner, and a case that never got the front is the runner's.
 # A try that comes out wrong shows the log written during it: the log's end alone, printed once at
 # the end, had long lost an early case's lines.
+# What comes after the keys (a switch key, a hold) waits until their words are in the field, as a
+# person sees a word before switching it. While WSL's terminal starts, the ARM64 runner's field took
+# the keys late and all at once, the hold with them: right Alt held 650 ms went down and up 16 ms
+# apart to the text service, and 469 ms on another run (v0.6.4's tag, 2026-12-04), a tap either way,
+# since a hold is timed as its events are handled. The tap listed the readings and the 1 picked
+# clekkr. A try that comes out wrong with another window in front at any key of it (that terminal
+# came forward 190 ms into the hold, and took the 1) is the runner's too: typed again, as one that
+# never got the front is. At any key ([Keys]::Look), not only once they are all sent: a window that
+# took a key and went away again would be in nobody's way by then.
 $script:unfocused = @()
 function Log-Length { if (Test-Path $log) { @(Get-Content $log).Count } else { 0 } }
+function Await-Words($field, [string]$keys, [string]$kind) {
+    if (-not $keys.EndsWith(" ")) { return }
+    $words = $keys.Split(" ").Count - 1
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    while (([string](& $field.read)).Split(" ").Count - 1 -lt $words) {
+        if ($clock.Elapsed.TotalSeconds -ge 3) { Write-Host "${kind}: the words aren't in the field after 3 s"; return }
+        Start-Sleep -Milliseconds 50
+        [Keys]::Look()
+    }
+    if ($clock.ElapsedMilliseconds -ge 300) { Write-Host "${kind}: the words were in the field after $($clock.ElapsedMilliseconds) ms" }
+}
 function Case([string]$keys, [string]$expected, [scriptblock]$after, [string]$kind = "notepad") {
     $attempts = 2
     $unready = 0
@@ -322,10 +359,18 @@ function Case([string]$keys, [string]$expected, [scriptblock]$after, [string]$ki
             $script:unfocused += "$kind '$keys'"
             return $false
         }
+        [Keys]::Watch($window)
         Send-Keys $keys
-        if ($after) { & $after }
+        if ($after) { Await-Words $field $keys $kind; & $after }
         Start-Sleep -Milliseconds 800
-        if ([Keys]::GetForegroundWindow() -ne $window) { Write-Host "${kind}: no longer in front after the keys" }
+        [Keys]::Look()
+        $lost = [Keys]::Strayed
+        if ($lost) {
+            $stray = "$((Get-Process -Id ([Keys]::StrayProcess) -ErrorAction SilentlyContinue).ProcessName) '$([Keys]::StrayTitle)'"
+            $still = if ([Keys]::GetForegroundWindow() -ne $window) { ", $(Front-Window) is now" } else { ", the field is again" }
+            Write-Host "${kind}: $stray was in front while it was typed$still"
+        }
+        [Keys]::Watch([IntPtr]::Zero)
         # Read again for a moment while it differs: a read that met the field's write is read as nothing.
         $clock = [Diagnostics.Stopwatch]::StartNew()
         while (($text = & $field.read) -ne $expected -and $clock.Elapsed.TotalSeconds -lt 3) { Start-Sleep -Milliseconds 100 }
@@ -335,6 +380,10 @@ function Case([string]$keys, [string]$expected, [scriptblock]$after, [string]$ki
             Write-Host "--- araso.log while it was typed"
             Get-Content $log | Select-Object -Skip $mark | Select-String -NotMatch "scan code" | Select-Object -First 200 | Out-Host
             Write-Host "---"
+        }
+        if ($text -ne $expected -and $lost -and ++$unready -le 2) {
+            Write-Host "${kind}: again, the field lost the front while it was typed"
+            $attempt--; continue
         }
         if ($text -eq $expected -or $attempt -ge $attempts) { return $text -eq $expected }
         Write-Host "${kind}: again"
@@ -359,7 +408,7 @@ function Hold([int]$scan, [int]$milliseconds = 650) {
     [Keys]::Key($scan, $false, $true)
     for ($held = 0; $held -lt $milliseconds; $held += 50) {
         Start-Sleep -Milliseconds 50
-        if ($held -ge 300) { [Keys]::Key($scan, $false, $true) }
+        if ($held -ge 300) { [Keys]::Key($scan, $false, $true) } else { [Keys]::Look() }
     }
     [Keys]::Key($scan, $true, $true); Start-Sleep -Milliseconds 400
 }
