@@ -277,7 +277,7 @@ public final class DictionaryEngine: DecisionEngine, @unchecked Sendable {
     private let storeURL: URL?
     private let today: @Sendable () -> Date
 
-    public init(base: DecisionEngine, english: EnglishModel = .shared, korean: KoreanModel = KoreanModel(),
+    public init(base: DecisionEngine, english: EnglishModel = .shared, korean: KoreanModel = .shared,
                 japaneseParticles: Bool = false, storeURL: URL? = DictionaryEngine.defaultStoreURL,
                 today: @escaping @Sendable () -> Date = { Date() }) {
         self.base = base

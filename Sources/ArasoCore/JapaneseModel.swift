@@ -74,12 +74,20 @@ public final class JapaneseModel: @unchecked Sendable {
 
     public func score(keys: String, partial: Bool = false) -> Score? {
         guard !keys.isEmpty, keys.allSatisfy({ $0.isASCII && ($0.isLetter || Self.inPhraseSymbols.contains($0)) }) else { return nil }
-        let composition = RomajiComposer.compose(keys, partial: partial)
+        return score(composition: RomajiComposer.compose(keys, partial: partial), keyCount: keys.count, partial: partial)
+    }
+
+    /// Scores an already-composed romaji result when the caller has verified `keys` are valid romaji characters.
+    func score(composition: RomajiComposer.Result, keyCount: Int, partial: Bool = false) -> Score {
         let kana = String(composition.text.dropLast(composition.pending.count))
             .filter { !$0.isASCII && !RomajiComposer.punctuation.contains($0) }
         var total = logProbability(kana: kana, partial: partial)
         total += Double(composition.strayLetters) * Self.strayLetterLogP
         if !composition.pending.isEmpty { total += Self.pendingLogP }
-        return Score(averageLogProbability: total / Double(keys.count), composition: composition)
+        return Score(averageLogProbability: total / Double(keyCount), composition: composition)
+    }
+
+    static func canScoreKeys(_ keys: String) -> Bool {
+        !keys.isEmpty && keys.allSatisfy { $0.isASCII && ($0.isLetter || inPhraseSymbols.contains($0)) }
     }
 }

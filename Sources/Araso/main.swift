@@ -75,7 +75,7 @@ if CommandLine.arguments.contains("--selftest") {
         let fresh = SplittingEngine(base: HeuristicEngine(), english: .shared)
         let english = fresh.decide("hello", context: DecisionContext()).language == .english
         let korean = fresh.decide("dkssud", context: DecisionContext()).output == "안녕"
-        let lists = EnglishModel.shared.wordCount > 100_000 && KoreanModel().isKnownWord("나는")
+        let lists = EnglishModel.shared.wordCount > 100_000 && KoreanModel.shared.isKnownWord("나는")
         print("english/korean: \(english && korean && lists ? "ok" : "FAILED")")
         ok = ok && english && korean && lists
         // Must come from the bundle, not the source-tree fallback used in development.

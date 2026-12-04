@@ -38,6 +38,9 @@ public struct KoreanModel: Sendable {
         case max
     }
 
+    /// Loading the syllable counts takes a moment; share one instance.
+    public static let shared = KoreanModel()
+
     public init(source: Source = .max) {
         var map: [Character: Double] = [:]
         if source != .corpus {
@@ -207,6 +210,12 @@ public struct KoreanModel: Sendable {
             total = max(total, logProbability(before, partial: false) + Self.pendingConsonantLogP - Self.pendingFinalPenalty)
         }
         return Score(averageLogProbability: total / Double(keys.count), composition: composition)
+    }
+
+    /// Scores an already-composed non-partial token (avoids recomposing in `ParticleSplitter`).
+    func score(composition: HangulComposer.Result, keyCount: Int) -> Score {
+        Score(averageLogProbability: logProbability(composition, partial: false) / Double(keyCount),
+              composition: composition)
     }
 
     private func logProbability(_ composition: HangulComposer.Result, partial: Bool) -> Double {
