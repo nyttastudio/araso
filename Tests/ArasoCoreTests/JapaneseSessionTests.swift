@@ -108,6 +108,27 @@ import Testing
         #expect(field.text == shown, Comment(rawValue: field.text))
     }
 
+    /// An arrow alone doesn't hold the keys typed on to Japanese: the next key is read afresh
+    /// (hello 킹 went in as hello →d, and Zhao's keys as ←あお).
+    @Test(arguments: [("hello zld ", "hello 킹 "), ("hello zjt ", "hello 컷 "), ("hello zla ", "hello 킴 "),
+                      ("hello zhq ", "hello 콥 "), ("hello zka ", "hello 캄 "), ("hello zhao ", "hello zhao ")])
+    func keysAfterAZArrow(keys: String, shown: String) {
+        RomajiComposer.$zSymbolsOverride.withValue(true) { type(keys) }
+        #expect(field.text == shown, Comment(rawValue: field.text))
+    }
+
+    /// Delete in such a word takes a jamo off the Korean on screen: 킹 back to 키, not to the arrow.
+    @Test func deleteAfterKeysOnAZArrow() {
+        RomajiComposer.$zSymbolsOverride.withValue(true) {
+            type("hello zld")
+            #expect(field.text == "hello 킹", Comment(rawValue: field.text))
+            session.handle(.delete, client: field)
+            #expect(field.text == "hello 키", Comment(rawValue: field.text))
+            type("fmf ")
+            #expect(field.text == "hello 키를 ", Comment(rawValue: field.text))
+        }
+    }
+
     /// Delete takes off a whole mark as it does a kana, and the keys left type on.
     @Test func deleteTakesOffAZMark() {
         RomajiComposer.$zSymbolsOverride.withValue(true) {
