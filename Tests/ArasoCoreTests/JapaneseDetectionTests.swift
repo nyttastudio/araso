@@ -80,6 +80,16 @@ let trilingual = HeuristicEngine(english: sharedEngine.english, korean: sharedEn
         #expect(afterEn.language == .english, "\(keys) after en: \(afterEn.output) \(afterEn.explanation)")
     }
 
+    /// Words ending in `n` (`hon`, `nan`, `san`, `shin`) leave `n` pending while typing; the
+    /// preview (`partial: true`) must still match the committed `.japanese` decision.
+    @Test(arguments: ["hon", "nan", "san", "shin"])
+    func trailingNJapaneseOverlapMatchesInPartialPreview(keys: String) {
+        let preview = trilingual.decide(keys, context: DecisionContext(previousLanguage: .japanese, partial: true))
+        let commit = trilingual.decide(keys, context: DecisionContext(previousLanguage: .japanese, partial: false))
+        #expect(preview.language == .japanese, "\(keys) preview: \(preview.output) \(preview.explanation)")
+        #expect(commit.language == .japanese, "\(keys) commit: \(commit.output) \(commit.explanation)")
+    }
+
     /// Core SCOWL 10 English words and everyday SCOWL 20–35 words whose kana match only rare
     /// Japanese words stay English even right after Japanese.
     @Test(arguments: ["you", "made", "same", "make", "take", "home", "name", "don", "mate", "nose", "shine", "opera"])

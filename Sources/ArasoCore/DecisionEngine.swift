@@ -296,13 +296,22 @@ public final class HeuristicEngine: DecisionEngine, @unchecked Sendable {
         //   (`isCommonWord`, count >= 200: sore, tame, motto, wake, mama, ore, dame) qualifies,
         //   so rarer collisions (don, mate, nose, shine, opera, bare) stay English.
         // - core SCOWL 10 English (you, made, make, take, same, home, name) stays English.
+        // Checked on the finished reading while typing too: a trailing `n` (`hon`, `shin`) stays
+        // pending in partial mode, so checking only `j` would mismatch the preview and the commit.
         let knownJapaneseWord: Bool
-        if inJapaneseContext, let j, let japanese, keys.count >= 3, j.composition.isClean {
-            let englishLevel = known ? (english.level(keys) ?? 0) : Int.max
-            if englishLevel > EnglishModel.extraLevel {
-                knownJapaneseWord = japanese.isKnownWord(j.composition.text)
-            } else if englishLevel > 10 {
-                knownJapaneseWord = japanese.isCommonWord(j.composition.text)
+        if inJapaneseContext, let j, let japanese, keys.count >= 3, j.composition.strayLetters == 0 {
+            let finished = (context.partial && !j.composition.pending.isEmpty)
+                ? RomajiComposer.compose(keys, partial: false)
+                : j.composition
+            if finished.isClean {
+                let englishLevel = known ? (english.level(keys) ?? 0) : Int.max
+                if englishLevel > EnglishModel.extraLevel {
+                    knownJapaneseWord = japanese.isKnownWord(finished.text)
+                } else if englishLevel > 10 {
+                    knownJapaneseWord = japanese.isCommonWord(finished.text)
+                } else {
+                    knownJapaneseWord = false
+                }
             } else {
                 knownJapaneseWord = false
             }

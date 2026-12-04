@@ -739,11 +739,12 @@ most frequent English and Korean words are also scored after each kind of word
 
 | | after nothing | after the same language | after the other | after Japanese |
 | --- | --- | --- | --- | --- |
-| Korean words | 9 / 31 | 2 / 13 | 10 / 55 | 9 / 32 |
-| English words | 2 / 48 | 0 / 24 | 8 / 71 | 2 / 86 |
+| Korean words | 9 / 31 | 2 / 9 | 10 / 54 | 9 / 33 |
+| English words | 2 / 48 | 0 / 24 | 8 / 73 | 5 / 142 |
 
 Before the SCOWL and Korean word lists and the switch-aware nudge, that was 94 / 785 in all; now
-it is 42 / 360. These lists were used while tuning those rules, so they're a guide, not a
+it is 45 / 414 (the misses for English after Japanese include overlapping words typed far more
+often as Japanese there, such as `wake`/わけ, `mama`/まま, `san`/さん and `sore`/それ). These lists were used while tuning those rules, so they're a guide, not a
 held-out score. Many remaining misses are genuinely ambiguous keys: `so`/내, `go`/해, `did`/양.
 
 </details>
