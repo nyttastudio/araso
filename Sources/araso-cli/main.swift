@@ -94,7 +94,7 @@ case "--decide":
     let withJapanese = args.count > 1 && args[1] == "--japanese"
     // Experiments: ARASO_KO_SOURCE=tiers|corpus|max, ARASO_KO_OFFSET=<double>
     let env = ProcessInfo.processInfo.environment
-    let korean = env["ARASO_KO_SOURCE"].flatMap(KoreanModel.Source.init(rawValue:)).map(KoreanModel.init(source:)) ?? KoreanModel()
+    let korean = env["ARASO_KO_SOURCE"].flatMap(KoreanModel.Source.init(rawValue:)).map(KoreanModel.init(source:)) ?? .shared
     let heuristic = HeuristicEngine(korean: korean,
                                     japanese: withJapanese ? JapaneseModel.shared : nil)
     if let offset = env["ARASO_KO_OFFSET"].flatMap(Double.init) { heuristic.koreanOffset = offset }

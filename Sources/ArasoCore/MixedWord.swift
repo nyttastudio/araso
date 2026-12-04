@@ -129,7 +129,7 @@ public final class SplittingEngine: DecisionEngine, @unchecked Sendable {
     /// Scores English word + particle, and English + Korean word, against the whole token.
     public let particles: ParticleSplitter
 
-    public init(base: DecisionEngine, english: EnglishModel, korean: KoreanModel = KoreanModel(),
+    public init(base: DecisionEngine, english: EnglishModel, korean: KoreanModel = .shared,
                 japanese: JapaneseSegmenter? = nil) {
         self.base = base
         self.english = english

@@ -177,7 +177,7 @@ public final class HeuristicEngine: DecisionEngine, @unchecked Sendable {
 
     public let segmenter: JapaneseSegmenter?
 
-    public init(english: EnglishModel = .shared, korean: KoreanModel = KoreanModel(),
+    public init(english: EnglishModel = .shared, korean: KoreanModel = .shared,
                 japanese: JapaneseModel? = nil) {
         self.english = english
         self.korean = korean
@@ -246,10 +246,20 @@ public final class HeuristicEngine: DecisionEngine, @unchecked Sendable {
         // doubled consonant with nothing after its っ (ff, ww): no Japanese word is only っ, so
         // it isn't one on its way (ff showed っf and went in as ff); って (tte) still is.
         let chat = k?.composition.isChat == true
-        let sokuonFirst = RomajiComposer.compose(keys, partial: true).isOnlySokuon
         // A capital is never romaji: Japanese IMEs type ⇧ letters as themselves (⇧O is O, not お).
-        let j = keys.contains(where: \.isUppercase) ? nil
-            : japanese?.score(keys: keys, partial: context.partial && !known && !chat && !sokuonFirst)
+        let j: JapaneseModel.Score?
+        if let japanese, !keys.contains(where: \.isUppercase), JapaneseModel.canScoreKeys(keys) {
+            if context.partial && !known && !chat {
+                let partialComposition = RomajiComposer.compose(keys, partial: true)
+                j = partialComposition.isOnlySokuon
+                    ? japanese.score(keys: keys, partial: false)
+                    : japanese.score(composition: partialComposition, keyCount: keys.count, partial: true)
+            } else {
+                j = japanese.score(keys: keys, partial: false)
+            }
+        } else {
+            j = nil
+        }
         // English words inside a Japanese phrase (googlede…) score as segmented Japanese,
         // not as kana with stray letters.
         var segmented: (segments: [JapaneseSegmenter.Segment], score: Double)?
@@ -271,10 +281,15 @@ public final class HeuristicEngine: DecisionEngine, @unchecked Sendable {
             // Judged on the finished reading while typing too: the preview must show what Space commits,
             // a kana score without the end of the phrase runs higher (ふっりれき passed as one), and a
             // last n is pending while typing, so the partial reading of すみません isn't clean.
-            let finished = context.partial && j != nil ? japanese?.score(keys: keys, partial: false) : j
-            let knownJapanese = !known && (finished.map {
-                $0.composition.isClean && $0.composition.kanaCount >= japanesePhrase.kana && $0.averageLogProbability >= japanesePhrase.score
-            } ?? false)
+            let knownJapanese: Bool
+            if !known, let j, j.composition.strayLetters == 0 {
+                let finished = context.partial ? japanese?.score(keys: keys, partial: false) : j
+                knownJapanese = finished.map {
+                    $0.composition.isClean && $0.composition.kanaCount >= japanesePhrase.kana && $0.averageLogProbability >= japanesePhrase.score
+                } ?? false
+            } else {
+                knownJapanese = false
+            }
             let knownIn: [Language: Bool] = [.english: knownEnglish, .korean: knownKorean, .japanese: knownJapanese]
             if knownIn[previous] == false, knownIn.contains(where: { $0.key != previous && $0.value }) {
                 bias *= switchBiasFactor

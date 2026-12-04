@@ -63,7 +63,7 @@ public struct SlipGuesser: Sendable {
     let korean: KoreanModel
     let english: EnglishModel
 
-    public init(korean: KoreanModel = KoreanModel(), english: EnglishModel = .shared) {
+    public init(korean: KoreanModel = .shared, english: EnglishModel = .shared) {
         self.korean = korean
         self.english = english
     }

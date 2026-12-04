@@ -81,7 +81,7 @@ public struct ParticleSplitter: Sendable {
     /// Jordi), nor the endings (해 is go: Thiago).
     static let afterNameParticles: Set<String> = coreKorean.subtracting(["도", "나", "이"])
 
-    public init(english: EnglishModel, korean: KoreanModel = KoreanModel(), japanese: JapaneseModel? = nil,
+    public init(english: EnglishModel, korean: KoreanModel = .shared, japanese: JapaneseModel? = nil,
                 weights: Weights = Weights()) {
         self.english = english
         self.korean = korean
@@ -133,11 +133,13 @@ public struct ParticleSplitter: Sendable {
                       particle: Self.coreJapanese.contains(tail.text) ? weights.coreParticle : weights.otherParticle)
             }
         }
-        let (w, word) = englishThenKoreanWord(chars)
+        let wholeRomaji = RomajiComposer.compose(keys)
+        let wholeHangul = HangulComposer.compose(keys: keys)
+        let (w, word) = englishThenKoreanWord(chars, keys: keys, wholeRomaji: wholeRomaji, wholeHangul: wholeHangul)
         guard best != nil || word != nil else { return nil }
-        let k = acronymFront ? -.infinity : koreanScore(keys)
+        let k = acronymFront ? -.infinity : koreanScore(keys, composed: wholeHangul)
         let e = english.averageLogProbability(keys) - weights.unknownWord / Double(n)
-        let j = japaneseOn ? japaneseScore(keys) : -.infinity
+        let j = japaneseOn ? japaneseScore(keys, composed: wholeRomaji) : -.infinity
         let whole = max(k, e, j)
         // English + Korean word is a split too, and the particle split has to beat it, but not by
         // `margin`, which is for splitting at all (funeral로 over funer + 미로).
@@ -159,12 +161,15 @@ public struct ParticleSplitter: Sendable {
     /// TV광고) switch language at `switchCost`, as a particle does; an ordinary word and a Korean
     /// word (hello월드) are rarer and pay `wordSwitchCost`, so a name that spells like English
     /// stays whole (cartman isn't car스무).
-    func englishThenKoreanWord(_ chars: [Character]) -> (best: Double, split: (word: MixedWord, score: Double)?) {
-        let keys = String(chars)
+    func englishThenKoreanWord(_ chars: [Character], keys: String? = nil, wholeRomaji: RomajiComposer.Result? = nil,
+                               wholeHangul: HangulComposer.Result? = nil) -> (best: Double, split: (word: MixedWord, score: Double)?) {
+        let keys = keys ?? String(chars)
         let englishOnlyCapital = DubeolsikLayout.hasEnglishOnlyCapital(keys)
         // Clean romaji (hasansowo, はさんそを) is Japanese, and keys that read as Korean throughout
         // are Korean, unless a capital no lingering Shift explains says otherwise (ThkT is 쐈).
-        let mayStand = !RomajiComposer.compose(keys).isClean && (englishOnlyCapital || !readsAsKorean(keys))
+        let romajiClean = (wholeRomaji ?? RomajiComposer.compose(keys)).isClean
+        let wholeKorean = wholeHangul.map(readsAsKorean(_:)) ?? readsAsKorean(keys)
+        let mayStand = !romajiClean && (englishOnlyCapital || !wholeKorean)
         var best = -Double.infinity
         var split: (word: MixedWord, score: Double)?
         for start in 2..<(chars.count - 1) {
@@ -173,8 +178,8 @@ public struct ParticleSplitter: Sendable {
                   let composed = HangulComposer.compose(keys: back), composed.strayJamo.isEmpty,
                   composed.syllables.count >= 2, !MixedWord.suffixes.contains(composed.text) else { continue }
             let knownKorean = isKoreanWordOrWordWithParticle(composed.text)
-            guard knownKorean || readsAsKorean(back), let (w, capitals) = frontReading(front) else { continue }
-            let k = koreanScore(back) * Double(back.count)
+            guard knownKorean || readsAsKorean(composed), let (w, capitals) = frontReading(front) else { continue }
+            let k = koreanScore(back, composed: composed) * Double(back.count)
             // At the cost the cut would pay standing: Lega + 새를 at `switchCost` barred Legato + 를,
             // a better reading than the cut itself at `wordSwitchCost`.
             let cost = capitals ? weights.switchCost : weights.wordSwitchCost
@@ -220,7 +225,12 @@ public struct ParticleSplitter: Sendable {
 
     /// Whole Hangul made of syllables people use.
     func readsAsKorean(_ keys: String) -> Bool {
-        guard let composed = HangulComposer.compose(keys: keys), composed.strayJamo.isEmpty else { return false }
+        guard let composed = HangulComposer.compose(keys: keys) else { return false }
+        return readsAsKorean(composed)
+    }
+
+    func readsAsKorean(_ composed: HangulComposer.Result) -> Bool {
+        guard composed.strayJamo.isEmpty else { return false }
         return composed.syllables.allSatisfy { korean.syllableLogProbability($0) > KoreanModel.unknownSyllableLogP }
     }
 
@@ -239,7 +249,7 @@ public struct ParticleSplitter: Sendable {
         // (RNA, not 꿈), and so is one whose syllables nobody writes (TOEIC, not 썌땿).
         let composed = HangulComposer.compose(keys: front)
         let held = DubeolsikLayout.capitalRunsStartOnShiftKeys(front) && (composed?.syllables.count ?? 0) >= 2
-            && readsAsKorean(front)
+            && composed.map(readsAsKorean(_:)) == true
         let korean = (held || front.allSatisfy { !$0.isUppercase || DubeolsikLayout.isKoreanShiftKey($0) })
             && composed.map { $0.strayJamo.isEmpty } == true
         // A listed acronym is one at any length (WYSIWYG, FORTRAN), not only of 2 to 6 capitals.
@@ -290,9 +300,13 @@ public struct ParticleSplitter: Sendable {
     /// The whole token as Korean, per key. A capital with no shifted jamo (the S of Slack)
     /// can't be Korean.
     func koreanScore(_ keys: String) -> Double {
-        guard !SplittingEngine.hasEnglishOnlyCapital(keys), let score = korean.score(keys: keys) else { return -.infinity }
-        let composition = score.composition
-        if composition.strayJamo.isEmpty, isKoreanWordOrWordWithParticle(composition.text) {
+        koreanScore(keys, composed: HangulComposer.compose(keys: keys))
+    }
+
+    func koreanScore(_ keys: String, composed: HangulComposer.Result?) -> Double {
+        guard !SplittingEngine.hasEnglishOnlyCapital(keys), let composed, !keys.isEmpty else { return -.infinity }
+        let score = korean.score(composition: composed, keyCount: keys.count)
+        if composed.strayJamo.isEmpty, isKoreanWordOrWordWithParticle(composed.text) {
             return max(score.averageLogProbability, weights.koreanWordFloor)
         }
         return score.averageLogProbability
@@ -304,6 +318,11 @@ public struct ParticleSplitter: Sendable {
     func japaneseScore(_ keys: String) -> Double {
         guard !keys.dropFirst().contains(where: \.isUppercase), let score = japanese?.score(keys: keys) else { return -.infinity }
         return score.averageLogProbability + weights.japaneseOffset
+    }
+
+    func japaneseScore(_ keys: String, composed: RomajiComposer.Result) -> Double {
+        guard !keys.dropFirst().contains(where: \.isUppercase), let japanese, JapaneseModel.canScoreKeys(keys) else { return -.infinity }
+        return japanese.score(composition: composed, keyCount: keys.count, partial: false).averageLogProbability + weights.japaneseOffset
     }
 
     /// 핸들, 소문은, 행하는: a word of the wider vocabulary, or one with a particle or ending in

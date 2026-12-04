@@ -245,4 +245,33 @@ import Testing
         engine.used("xx", as: .korean)   // nothing to change: nothing written
         #expect(count.value == 2)
     }
+
+    /// An app-specific `.mixed` entry and a global `.english` prefix entry produce the same split
+    /// in preview and when committed with Space.
+    @MainActor
+    @Test func mixedPreviewAndCommitMatchAcrossAppAndGlobalEntries() throws {
+        let appA = "com.example.AppA"
+        let appB = "com.example.AppB"
+        let engine = try engine([
+            .init(keys: "xxxdp", language: .english, source: .user),
+            .init(keys: "xxxdpsms", language: .mixed, source: .user, apps: [appA]),
+        ])
+        let session = InputSession(engine: engine)
+        let field = FakeTextField()
+
+        session.activate(app: appA)
+        for ch in "xxxdpsms" { _ = session.handle(.letter(ch), client: field) }
+        let previewA = field.text
+        #expect(previewA == "xxx에는")
+        if !session.handle(.printable(" "), client: field) { field.insertText(" ", replacing: nil) }
+        #expect(field.text == previewA + " ")
+
+        let fieldB = FakeTextField()
+        session.activate(app: appB)
+        for ch in "xxxdpsms" { _ = session.handle(.letter(ch), client: fieldB) }
+        let previewB = fieldB.text
+        #expect(previewB == "xxxdp는")
+        if !session.handle(.printable(" "), client: fieldB) { fieldB.insertText(" ", replacing: nil) }
+        #expect(fieldB.text == previewB + " ")
+    }
 }
