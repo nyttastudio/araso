@@ -164,6 +164,8 @@ public final class InputSession {
         /// Japanese for kana→kanji; Korean or English for a shortcut's phrases (ㅈㅅ entered more
         /// than once), which go in with the space that offered them and teach the converter nothing.
         var language = Language.japanese
+        /// An earlier clause of this phrase was already inserted (`commitCandidate` with `rest` left).
+        var committedClause = false
 
         public var current: ConversionCandidate { candidates[selected] }
         /// How many candidates the window shows at a time, numbered 1 to 9 for the digit keys.

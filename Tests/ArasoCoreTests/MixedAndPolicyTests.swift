@@ -452,6 +452,23 @@ let splitting = SplittingEngine(base: sharedEngine, english: sharedEngine.englis
         #expect(session.handle(.enter, client: field2))
         #expect(session.recentLanguages == [.korean, .english, .english])
         #expect(session.earlierLanguage == nil)
+
+        // Fixing the just-committed word (`startFixingCommitted`: switch + → + Enter) replaces the
+        // existing tail entry rather than appending a duplicate.
+        let field3 = FakeTextField()
+        field3.insertsOverMarked = true
+        session.activate(app: nil)
+        for ch in "hello akfrh dkssud " {
+            let handled = ch.isASCII && ch.isLetter ? session.handle(.letter(ch), client: field3)
+                                                    : session.handle(.printable(ch), client: field3)
+            if !handled { field3.insertText(String(ch), replacing: nil) }
+        }
+        #expect(session.recentLanguages == [.english, .korean, .korean])
+        #expect(session.handle(.cycle, client: field3))  // 안녕 → dkssud (English)
+        #expect(session.handle(.right, client: field3))  // enters startFixingCommitted
+        #expect(session.handle(.enter, client: field3))
+        #expect(session.recentLanguages == [.english, .korean, .english])
+        #expect(session.earlierLanguage == nil)
     }
 
     @Test func japaneseConversionRecordsRecentLanguageOnceAndNotOnCancel() {
@@ -484,5 +501,24 @@ let splitting = SplittingEngine(base: sharedEngine, english: sharedEngine.englis
         #expect(jaSession.recentLanguages == [.korean, .korean])
         jaType("d") // commits conversion, starts typing next word
         #expect(jaSession.recentLanguages == [.korean, .korean, .japanese])
+
+        // Deleting a 1-character kana-forms conversion to empty does not push a bogus `.japanese` entry.
+        let jaSession2 = InputSession(engine: engine, converter: FakeConverter(), japaneseEnabled: true)
+        let jaField2 = FakeTextField()
+        for ch in "hello world " {
+            let handled = ch.isASCII && ch.isLetter ? jaSession2.handle(.letter(ch), client: jaField2)
+                                                    : jaSession2.handle(.printable(ch), client: jaField2)
+            if !handled { jaField2.insertText(String(ch), replacing: nil) }
+        }
+        #expect(jaSession2.recentLanguages == [.english, .english])
+        _ = jaSession2.handle(.letter("a"), client: jaField2)
+        for _ in 0..<3 where jaSession2.previewLanguage != .japanese {
+            _ = jaSession2.handle(.cycle, client: jaField2)
+        }
+        _ = jaSession2.handle(.katakana, client: jaField2) // opens 1-char kana-forms conversion (ア)
+        #expect(jaSession2.conversion != nil)
+        _ = jaSession2.handle(.delete, client: jaField2)   // deletes to empty string
+        #expect(jaSession2.conversion == nil)
+        #expect(jaSession2.recentLanguages == [.english, .english])
     }
 }

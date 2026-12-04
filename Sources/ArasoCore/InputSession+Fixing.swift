@@ -1090,7 +1090,7 @@ extension InputSession {
         recent = updated + later.map { $0.moved(by: delta) }
         if later.isEmpty, fixing.count == fixing.pieces.count, !partial,
            fixing.trailing.allSatisfy(\.isWhitespace) {
-            let existing = fixing.pieces.filter { !$0.typed }.count
+            let existing = fixing.typedKeys == nil ? fixing.pieces.count : 0
             replaceRecentSentenceLanguages(dropping: existing, with: fixing.language, count: fixing.pieces.count)
         }
         resetRun()
