@@ -32,6 +32,9 @@ public struct Settings: Codable, Equatable, Sendable {
     public var fullWidthDigits: Bool = false
     /// With Japanese on: a space after Japanese text is full-width (⇧Space types the other width).
     public var fullWidthSpace: Bool = false
+    /// With Japanese on: z and a key type marks, as in Google's Japanese input (zl →, z. … in a
+    /// phrase; zl alone is → first). Off, those keys read as before (`RomajiComposer.zSymbols`).
+    public var zSymbols: Bool = false
     /// The layout English and romaji are typed on: "qwerty", "colemak" or "colemakDH". Korean
     /// 2-set stays on its keys either way (`LatinLayout`).
     public var latinLayout: LatinLayout = .qwerty
@@ -47,8 +50,9 @@ public struct Settings: Codable, Equatable, Sendable {
                 returnConfirmsOnly: Bool = true, checkForUpdates: Bool = true, japaneseEngine: String = "apple",
                 fullWidthDigits: Bool = false, fullWidthSpace: Bool = false, latinLayout: LatinLayout = .qwerty,
                 koreanLayout: KoreanLayout = .dubeolsik, japaneseLayout: LatinLayout? = nil,
-                displayLanguage: String? = nil, fixSlips: Bool = false) {
+                displayLanguage: String? = nil, fixSlips: Bool = false, zSymbols: Bool = false) {
         self.displayLanguage = displayLanguage
+        self.zSymbols = zSymbols
         self.fixSlips = fixSlips
         self.latinLayout = latinLayout
         self.koreanLayout = koreanLayout
@@ -80,6 +84,7 @@ public struct Settings: Codable, Equatable, Sendable {
         japaneseEngine = value(.japaneseEngine, "apple")
         fullWidthDigits = value(.fullWidthDigits, false)
         fullWidthSpace = value(.fullWidthSpace, false)
+        zSymbols = value(.zSymbols, false)
         latinLayout = value(.latinLayout, .qwerty)
         koreanLayout = value(.koreanLayout, .dubeolsik)
         japaneseLayout = value(.japaneseLayout, nil as LatinLayout?)

@@ -16,6 +16,8 @@ var args = Array(CommandLine.arguments.dropFirst())
 if let name = ProcessInfo.processInfo.environment["ARASO_LAYOUT"], let layout = LatinLayout(rawValue: name) {
     LatinLayout.active = layout
 }
+// ARASO_Z_SYMBOLS=1: the z keys type marks (zl →, z. …), as settings.json's zSymbols.
+RomajiComposer.zSymbols = ProcessInfo.processInfo.environment["ARASO_Z_SYMBOLS"] == "1"
 if let name = ProcessInfo.processInfo.environment["ARASO_JAPANESE_LAYOUT"], let layout = LatinLayout(rawValue: name) {
     LatinLayout.activeRomaji = layout
 }

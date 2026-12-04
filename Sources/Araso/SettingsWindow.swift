@@ -172,6 +172,7 @@ final class SettingsModel: ObservableObject {
             LatinLayout.active = settings.latinLayout
             KoreanLayout.active = settings.koreanLayout
             LatinLayout.activeRomaji = settings.japaneseLayout
+            RomajiComposer.zSymbols = settings.zSymbols
             Localization.language = settings.displayLanguage
         }
     }
@@ -643,6 +644,8 @@ private struct GeneralPane: View {
                                   isOn: binding(\.fullWidthDigits))
                     SeamToggleRow(title: L("Full-width space"), detail: L("A full-width space after Japanese; ⇧Space types the other width."),
                                   isOn: binding(\.fullWidthSpace))
+                    SeamToggleRow(title: L("Marks with z"), detail: L("zl →, z. …, z[ 『 in a Japanese phrase, as in Google's Japanese input. zl alone is → first."),
+                                  isOn: binding(\.zSymbols))
                     SeamRow(title: L("Kanji candidate order"),
                             detail: L("Kanji you pick come first next time.")) {
                         Button(L("Reset…")) { confirmKanji = true }

@@ -109,6 +109,7 @@ public final class ServiceRuntime {
         LatinLayout.active = settings.latinLayout
         KoreanLayout.active = settings.koreanLayout
         LatinLayout.activeRomaji = settings.japaneseLayout
+        RomajiComposer.zSymbols = settings.zSymbols
         japaneseLoaded = Self.needsJapanese(settings)
         engine = Self.makeEngine(japanese: japaneseLoaded)
         converter = japaneseLoaded && configuration.converter ? Self.makeConverter(settings) : nil
@@ -685,6 +686,7 @@ public final class ServiceRuntime {
         LatinLayout.active = new.latinLayout
         KoreanLayout.active = new.koreanLayout
         LatinLayout.activeRomaji = new.japaneseLayout
+        RomajiComposer.zSymbols = new.zSymbols
         generation += 1
     }
 

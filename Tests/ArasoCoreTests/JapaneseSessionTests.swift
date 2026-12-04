@@ -70,6 +70,85 @@ import Testing
         #expect(field.text == "hello " + kana, Comment(rawValue: field.text))
     }
 
+    /// With `zSymbols` on, z and a mark is a mark in a phrase (です…, かぎ『), as in Google's Japanese
+    /// input; the part before the z has to read as Japanese of two kana or more, so an English word
+    /// keeps its mark (biz., tizz.) and so does a short or English-looking front (sorez., oz.).
+    @Test(arguments: [("kagiz[naiyouz]", "かぎ『ないよう』"), ("desuz,", "です‥"), ("desuz.", "です…"), ("migizl", "みぎ→"),
+                      ("biz.", "biz."), ("oz.", "oz."), ("sorez.", "sorez."), ("tizz.", "tizz."), ("razzmatazz.", "razzmatazz."),
+                      ("hello chaz.", "hello chaz."), ("hello chaz. ", "hello chaz. "), ("chi.z.", "chi.z."),
+                      ("aziz.", "aziz."), ("deniz.", "deniz."), ("montez.", "montez."), ("chez.", "chez."), ("jaz.", "jaz."),
+                      ("hello aziz.", "hello aziz."), ("hello montez,", "hello montez,")])
+    func zAndAMark(keys: String, shown: String) {
+        RomajiComposer.$zSymbolsOverride.withValue(true) { type(keys) }
+        #expect(field.text == shown, Comment(rawValue: field.text))
+    }
+
+    /// Off (the default), z reads as it did before the setting: a letter that isn't kana.
+    @Test(arguments: [("migizl", "みぎzl"), ("sorez.", "sorez."), ("zl ", "키 "), ("chi.z.", "chi.z.")])
+    func zKeysOff(keys: String, shown: String) {
+        type(keys)
+        #expect(field.text == shown, Comment(rawValue: field.text))
+    }
+
+    /// zh, zj, zk and zl alone are the arrow first; the switch key gives the Korean (코 커 카 키), and
+    /// a longer word stays Korean (키보드, 키를).
+    @Test(arguments: [("zh", "←", "코"), ("zj", "↓", "커"), ("zk", "↑", "카"), ("zl", "→", "키")])
+    func zArrowAlone(keys: String, arrow: String, korean: String) {
+        RomajiComposer.$zSymbolsOverride.withValue(true) {
+            type(keys)
+            #expect(field.text == arrow, Comment(rawValue: field.text))
+            #expect(session.handle(.cycle, client: field))
+            #expect(field.text == korean, Comment(rawValue: field.text))
+        }
+    }
+
+    @Test(arguments: [("zlqhem ", "키보드 "), ("zlfmf ", "키를 "), ("dkssud zl", "안녕 →")])
+    func zArrowInsideAWord(keys: String, shown: String) {
+        RomajiComposer.$zSymbolsOverride.withValue(true) { type(keys) }
+        #expect(field.text == shown, Comment(rawValue: field.text))
+    }
+
+    /// Delete takes off a whole mark as it does a kana, and the keys left type on.
+    @Test func deleteTakesOffAZMark() {
+        RomajiComposer.$zSymbolsOverride.withValue(true) {
+            type("migizl")
+            session.handle(.delete, client: field)
+            #expect(field.text == "みぎ", Comment(rawValue: field.text))
+            type("zk")
+            #expect(field.text == "みぎ↑", Comment(rawValue: field.text))
+            session.handle(.delete, client: field)
+            type("ri")
+            #expect(field.text == "みぎり", Comment(rawValue: field.text))
+        }
+    }
+
+    @Test func deleteAfterAZMarkInsideThePhrase() {
+        RomajiComposer.$zSymbolsOverride.withValue(true) {
+            type("desuz.ne")
+            #expect(field.text == "です…ね", Comment(rawValue: field.text))
+            session.handle(.delete, client: field)
+            #expect(field.text == "です…", Comment(rawValue: field.text))
+            session.handle(.delete, client: field)
+            #expect(field.text == "です", Comment(rawValue: field.text))
+            type("ne")
+            #expect(field.text == "ですね", Comment(rawValue: field.text))
+        }
+    }
+
+    /// The setting means nothing with Japanese off: zl stays 키.
+    @Test func zSymbolsWithoutJapanese() {
+        let lex = FileManager.default.temporaryDirectory.appendingPathComponent("araso-ja-\(UUID().uuidString).json")
+        let engine = DictionaryEngine(base: SplittingEngine(base: trilingual, english: trilingual.english, japanese: trilingual.segmenter), storeURL: lex)
+        let korean = InputSession(engine: engine, converter: converter, japaneseEnabled: false)
+        let other = FakeTextField()
+        RomajiComposer.$zSymbolsOverride.withValue(true) {
+            for ch in "zl " where !(ch.isLetter ? korean.handle(.letter(ch), client: other) : korean.handle(.printable(ch), client: other)) {
+                other.insertText(String(ch), replacing: nil)
+            }
+        }
+        #expect(other.text == "키 ", Comment(rawValue: other.text))
+    }
+
     /// A capital is never romaji, as in macOS's Japanese input method: ⇧P shows P while typed
     /// (not the p of a letter waiting for its vowel), and ⇧O is O, not お.
     @Test func capitalLetterIsNotRomaji() {

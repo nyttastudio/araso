@@ -32,6 +32,7 @@ final class Runtime {
         LatinLayout.active = settings.latinLayout
         KoreanLayout.active = settings.koreanLayout
         LatinLayout.activeRomaji = settings.japaneseLayout
+        RomajiComposer.zSymbols = settings.zSymbols
         japaneseLoaded = Self.needsJapanese(settings)
         engine = Self.makeEngine(japanese: japaneseLoaded)
         converter = japaneseLoaded ? Self.makeConverter(settings) : nil
@@ -152,6 +153,7 @@ final class Runtime {
         LatinLayout.active = new.latinLayout
         KoreanLayout.active = new.koreanLayout
         LatinLayout.activeRomaji = new.japaneseLayout
+        RomajiComposer.zSymbols = new.zSymbols
         generation += 1
     }
 

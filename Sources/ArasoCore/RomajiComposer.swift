@@ -20,6 +20,34 @@ public enum RomajiComposer {
         public var isOnlySokuon: Bool {
             text.first == "っ" && text.allSatisfy { $0 == "っ" || ($0.isASCII && $0.isLetter) }
         }
+        /// Beats, as the kana are counted when spoken: a small kana joins the one before (ちゃ is
+        /// one), っ isn't counted (tizz is ちっ, one), ん is; letters, ー and marks aren't.
+        public var morae: Int {
+            text.filter { RomajiComposer.isKana($0) && !RomajiComposer.joiningKana.contains($0) }.count
+        }
+    }
+
+    /// Hiragana or katakana.
+    static func isKana(_ ch: Character) -> Bool {
+        ch.unicodeScalars.allSatisfy { (0x3041...0x3096).contains($0.value) || (0x30A1...0x30FA).contains($0.value) }
+    }
+
+    /// Kana that don't make a beat of their own: small ones and the doubling っ.
+    static let joiningKana: Set<Character> = Set("ぁぃぅぇぉゃゅょゎっァィゥェォャュョヮッ")
+
+    /// Whether the z keys type marks (zl →, z. …) and ずぁ-row kana, as in Google's Japanese input
+    /// (`Settings.zSymbols`). Off, they read as before: z a letter that isn't kana. Tests set it
+    /// with `$zSymbolsOverride.withValue`, so tests running side by side don't share it.
+    nonisolated(unsafe) public static var zSymbols = false
+    @TaskLocal public static var zSymbolsOverride: Bool?
+    public static var zSymbolsOn: Bool { zSymbolsOverride ?? zSymbols }
+
+    /// With `zSymbols` on, keys that compose to one arrow and nothing else (zl →, as the romaji
+    /// layout places the keys).
+    public static func isArrowAlone(_ keys: String) -> Bool {
+        guard zSymbolsOn, keys.allSatisfy({ !$0.isUppercase }) else { return false }
+        let composed = compose(keys)
+        return composed.isClean && ["←", "↓", "↑", "→"].contains(composed.text)
     }
 
     /// - Parameter partial: the word is still being typed, so a trailing "k" or "n"
@@ -29,6 +57,7 @@ public enum RomajiComposer {
         // vowel shows P, not p).
         let typed = Array(LatinLayout.romajiKeys(keys))
         let chars = typed.map { $0.isASCII ? Character($0.lowercased()) : $0 }
+        let table = table, prefixes = prefixes
         var out = ""
         var stray = 0
         var kana = 0
@@ -107,7 +136,7 @@ public enum RomajiComposer {
     /// vowel typed after it can't take it over (n'a is んあ, na would be な).
     static let spelling: [Character: String] = {
         var s: [Character: String] = ["ん": "n'"]
-        for (key, value) in table where value.count == 1 {
+        for (key, value) in baseTable where value.count == 1 {
             let ch = value.first!
             if let old = s[ch], old.count < key.count || (old.count == key.count && old < key) { continue }
             if ch != "ん" { s[ch] = key }
@@ -137,7 +166,7 @@ public enum RomajiComposer {
     static let vowels: Set<Character> = ["a", "i", "u", "e", "o"]
     static let consonants: Set<Character> = Set("bcdfghjklmpqrstvwxyz")
 
-    static let table: [String: String] = {
+    static let baseTable: [String: String] = {
         var t: [String: String] = [
             "a": "あ", "i": "い", "u": "う", "e": "え", "o": "お",
             "ka": "か", "ki": "き", "ku": "く", "ke": "け", "ko": "こ",
@@ -188,12 +217,28 @@ public enum RomajiComposer {
         return t
     }()
 
+    /// z and a key, as Google's Japanese input types them, with `zSymbols` on: arrows on vim's
+    /// keys, marks, and the ずぁ row. Not z- 〜 and z/ ・, which ~ and / type already (and - stays in
+    /// a word, utf-8, where z- would turn biz- into び〜).
+    static let zTable: [String: String] = [
+        "zh": "←", "zj": "↓", "zk": "↑", "zl": "→",
+        "z.": "…", "z,": "‥", "z[": "『", "z]": "』",
+        "zwa": "ずぁ", "zwi": "ずぃ", "zwu": "ずぅ", "zwe": "ずぇ", "zwo": "ずぉ",
+    ]
+    private static let tableWithZ = baseTable.merging(zTable) { base, _ in base }
+
+    /// What romaji turns into, with the z keys' entries where `zSymbols` is on.
+    static var table: [String: String] { zSymbolsOn ? tableWithZ : baseTable }
+
     /// Every proper prefix of a table entry: what a word may end in while still being typed.
-    static let prefixes: Set<String> = {
+    static var prefixes: Set<String> { zSymbolsOn ? prefixesWithZ : basePrefixes }
+    private static let basePrefixes = prefixes(of: baseTable)
+    private static let prefixesWithZ = prefixes(of: tableWithZ)
+    private static func prefixes(of table: [String: String]) -> Set<String> {
         var p: Set<String> = ["n"]
         for key in table.keys where key.count > 1 {
             for length in 1..<key.count { p.insert(String(key.prefix(length))) }
         }
         return p
-    }()
+    }
 }

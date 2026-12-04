@@ -29,6 +29,15 @@ import Testing
         #expect(!Settings.load(from: url).returnConfirmsOnly)
     }
 
+    @Test func zSymbolsIsOffUnlessTurnedOn() throws {
+        let url = dir.appendingPathComponent("settings.json")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data(#"{ "japanese": true }"#.utf8).write(to: url)
+        #expect(!Settings.load(from: url).zSymbols)
+        try Settings(zSymbols: true).save(to: url)
+        #expect(Settings.load(from: url).zSymbols)
+    }
+
     /// Before pauseKey, right ⌘ was turned off with rightCommandPause; that still holds, and a
     /// save moves it into pauseKey.
     @Test func rightCommandPauseOffMeansNoPauseKey() throws {

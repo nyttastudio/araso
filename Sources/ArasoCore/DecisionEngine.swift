@@ -32,7 +32,9 @@ public enum Language: String, Codable, Sendable {
     /// The readings `next` goes through for these keys, in order (this one among them, even
     /// when garbled, so it can be cycled away from).
     public func cycle(for keys: String, japanese: Bool = false, splits: Bool? = nil) -> [Language] {
-        let order: [Language] = [.english, .mixed, .korean, .japanese]
+        // A z arrow on its own reads as the arrow first, and one press of the switch key is 키.
+        let order: [Language] = japanese && RomajiComposer.isArrowAlone(keys) ? [.japanese, .korean, .english, .mixed]
+            : [.english, .mixed, .korean, .japanese]
         let available = order.filter { language in
             switch language {
             case .english: return true
@@ -203,6 +205,12 @@ public final class HeuristicEngine: DecisionEngine, @unchecked Sendable {
         }
         let japanese = context.japanese ? self.japanese : nil
         let segmenter = context.japanese ? self.segmenter : nil
+        // With the z keys typing marks, keys that are one arrow on their own (zl →) are the arrow:
+        // asked for by turning the setting on. The switch key gives 키 (`Language.cycle`).
+        if japanese != nil, RomajiComposer.isArrowAlone(keys) {
+            return Decision(language: .japanese, confidence: 0.99, output: RomajiComposer.compose(keys).text,
+                            explanation: "a z arrow", runnerUp: .korean)
+        }
 
         var e = english.averageLogProbability(keys.filter(\.isLetter))
         // Also while typing: the preview must show what Space/Return will commit.

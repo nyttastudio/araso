@@ -2614,7 +2614,8 @@ public final class InputSession {
         // A letter still waiting for its vowel says the word may not be Japanese after all
         // (baz) is baz), not ばz）); a final n is ん (nihon. is にほん。).
         if previewLanguage == .japanese {
-            return ch == "-" || ch == "'" || ["", "n"].contains(RomajiComposer.compose(keys, partial: true).pending.lowercased())
+            let kana = RomajiComposer.compose(keys, partial: true)
+            return ch == "-" || ch == "'" || ["", "n"].contains(kana.pending.lowercased()) || zMarkJoins(ch, kana)
         }
         // An English word before the mark keeps it English (to-do, co-op); ra-men isn't one.
         guard forced == nil, ch == "-" || ch == "'", previewLanguage == .english,
@@ -2623,6 +2624,24 @@ public final class InputSession {
         let context = DecisionContext(previousLanguage: previousLanguage, partial: true, app: app, japanese: japaneseEnabled)
         return engine.decide(keys + String(ch), context: context).language == .japanese
     }
+
+    /// With `zSymbols` on, the z waiting for its vowel and a mark key are one more mark (z. …,
+    /// z[ 『), as in Google's Japanese input: only where the keys before the z are Japanese as a
+    /// finished word here, of `zMarkMinimumMorae` beats or more (desuz. です…). A preview isn't
+    /// enough: chez. aziz. after nothing or English read as kana while typed, and end English.
+    private func zMarkJoins(_ ch: Character, _ kana: RomajiComposer.Result) -> Bool {
+        guard RomajiComposer.zSymbolsOn, kana.pending.lowercased() == "z",
+              RomajiComposer.compose(keys + String(ch), partial: true).isClean else { return false }
+        let front = String(keys.dropLast())
+        let composed = RomajiComposer.compose(front)
+        guard composed.strayLetters == 0, composed.morae >= Self.zMarkMinimumMorae else { return false }
+        let context = DecisionContext(previousLanguage: previousLanguage, partial: false, app: app, japanese: japaneseEnabled)
+        return engine.decide(front, context: context).language == .japanese
+    }
+
+    /// The beats a phrase needs before z and a mark key type a mark: one is too short to tell
+    /// from an English word (ちゃ of chaz.).
+    static let zMarkMinimumMorae = 2
 
     /// The user's text replacements (shortcut → phrases, System Settings → Keyboard; a shortcut
     /// may be there more than once). A word whose reading is a shortcut shows that way, so the app
