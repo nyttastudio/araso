@@ -87,17 +87,29 @@ extension InputSession {
     /// change away from the reading on screen doesn't win (unless Strict kept it English). The
     /// same rule as the preview, so what you see is what you get.
     func committedLanguage() -> Language {
+        committedDecision().language
+    }
+
+    private func committedDecision() -> (language: Language, decision: Decision) {
         let d = decide(partial: false)
-        guard let shown = enginePreview, shown != d.language else { return d.language }
+        guard let shown = enginePreview, shown != d.language else { return (d.language, d) }
         // Japanese on screen, kana or kanji: Space converts it, unless the keys are an English
         // word. A short word reads as the start of a longer Japanese one while typed and as
         // English once it ends (zi showed 地 and zio じお, then went in as "zi", "zio"), and a
         // Strict app's short token kept English would go in as letters under its kana (ka under か).
         if shown == .japanese, d.language == .english,
            !EnglishModel.shared.isKnownWord(keys), RomajiComposer.compose(keys).isClean {
-            return shown
+            return (shown, d)
         }
-        return isWeakFlipAllowed(to: d, from: shown) ? d.language : shown
+        return (isWeakFlipAllowed(to: d, from: shown) ? d.language : shown, d)
+    }
+
+    /// Mixed rendering in this session's app context, reusing an already-computed mixed decision
+    /// so preview, commit, and cycling always produce the exact same split.
+    private func mixedReading(_ keys: String, decision: Decision? = nil) -> String {
+        if let decision, decision.language == .mixed { return decision.output }
+        let decided = engine.decide(keys, context: DecisionContext(app: app, japanese: japaneseEnabled))
+        return decided.language == .mixed ? decided.output : MixedWord.split(keys)?.text ?? keys
     }
 
     /// Whether `decision` may replace the reading on screen: when it's confident, when it's
@@ -155,13 +167,18 @@ extension InputSession {
         switch language {
         case .japanese: return japaneseDisplay()
         case .korean: return hangul() ?? HangulComposer.composeRuns(keys)
+        case .mixed: return mixedReading(keys)
         default: return engine.render(keys, as: language)
         }
     }
 
     /// A committed word's keys as they go in when cycled to `language`.
     func committedReading(_ keys: String, as language: Language) -> String {
-        language == .japanese ? JapaneseSegmenter.reading(of: keys, segmenter: segmenter) : engine.render(keys, as: language)
+        switch language {
+        case .japanese: return JapaneseSegmenter.reading(of: keys, segmenter: segmenter)
+        case .mixed: return mixedReading(keys)
+        default: return engine.render(keys, as: language)
+        }
     }
 
     /// The switch key's readings for `keys`, `language` selected; nil when there is nothing to
@@ -206,15 +223,21 @@ extension InputSession {
     /// word (live conversion and Space for candidates when it's Japanese: 이력履歴).
     @discardableResult
     private func splitOffKoreanBeforeOther(_ client: TextClient, composed: HangulComposer.Result?) -> Bool {
-        guard keys.count >= 7, composed?.isBroken == true else { return false }
+        guard keys.count >= 7, let composed, composed.isBroken,
+              // A clean 2-syllable Korean prefix always produces at least two leading syllables in
+              // the full composition: skip non-Korean runs (e.g. repeated consonants) in O(1).
+              composed.units.count >= 2,
+              composed.units.prefix(2).allSatisfy({ if case .syllable = $0 { return true }; return false }) else { return false }
         let chars = Array(keys)
         // Check for a valid Korean prefix before asking the full engine: most long English and
         // Japanese words have broken Hangul without any clean 2-syllable Korean prefix at all.
         var wholeIsKorean: Bool?
         for cut in 4...(chars.count - 3) {
             let front = String(chars[..<cut])
-            guard let korean = HangulComposer.compose(keys: front), korean.strayJamo.isEmpty,
-                  korean.syllables.count >= 2,
+            guard let korean = HangulComposer.compose(keys: front) else { break }
+            // Once a non-pending stray jamo appears, every longer prefix will also remain broken.
+            if korean.isBroken { break }
+            guard korean.strayJamo.isEmpty, korean.syllables.count >= 2,
                   korean.syllables.allSatisfy({ KoreanModel.shared.syllableLogProbability($0) > KoreanModel.unknownSyllableLogP }) else { continue }
             // Only what reads as Korean on its own: a Japanese phrase whose start happens to
             // spell Hangul (chanwo…, 초무をころした) stays whole. Judged without context, since
@@ -299,7 +322,7 @@ extension InputSession {
         case .english: return keys
         case .korean: return hangul() ?? (keys.contains(where: SplittingEngine.joinsWord) ? HangulComposer.composeRuns(keys) : nil)
         case .mixed:
-            let text = engine.render(keys, as: .mixed)
+            let text = mixedReading(keys)
             return text == keys ? nil : text
         case .japanese:
             // Only っ and letters (ss: っs) is no Japanese word, nor letters still waiting for their
@@ -336,15 +359,20 @@ extension InputSession {
 
     /// Decides the current word, learns an Esc override, and resets the buffer.
     func finishWord() -> (keys: String, text: String, language: Language, decided: Language) {
-        let engineChoice = committedLanguage()
+        let (engineChoice, committedDecision) = committedDecision()
         let language = forced ?? pinned ?? engineChoice
         if language != .japanese { dropNMarker() }
         // "Back to kana" without the user's Esc, or a reading kept while deleting, isn't a
         // correction: report it as the engine's.
         let decided = (forced != nil && !forcedByUser) || (forced == nil && pinned != nil) ? language : engineChoice
         wordEnds(as: language, engineChoice: decided)
-        let text = language == .japanese ? committedJapanese()
-                 : language == .korean ? hangul() ?? engine.render(keys, as: language) : engine.render(keys, as: language)
+        let text: String
+        switch language {
+        case .japanese: text = committedJapanese()
+        case .korean: text = hangul() ?? engine.render(keys, as: language)
+        case .mixed: text = mixedReading(keys, decision: committedDecision)
+        case .english: text = keys
+        }
         liveSuppressed = false
         liveKept = nil
         noteBrackets(in: text)
