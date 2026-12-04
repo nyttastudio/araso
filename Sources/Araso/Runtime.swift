@@ -70,11 +70,11 @@ final class Runtime {
     }
 
     /// macOS's Japanese engine unless the user chose AzooKey or Google Japanese Input; macOS's also
-    /// where Google's doesn't answer, and AzooKey where macOS's can't be loaded.
+    /// while Google's doesn't answer, and AzooKey where macOS's can't be loaded.
     private static func makeConverter(_ settings: Settings) -> JapaneseConverter? {
-        if settings.japaneseEngine == "google", let google = GoogleJapaneseConverter() { return google }
-        if settings.japaneseEngine != "azooKey", let apple = AppleJapaneseConverter() { return apple }
-        return AzooKeyConverter()
+        let own: JapaneseConverter? = settings.japaneseEngine != "azooKey" ? AppleJapaneseConverter() ?? AzooKeyConverter() : AzooKeyConverter()
+        if settings.japaneseEngine == "google", let google = GoogleJapaneseConverter(fallback: own) { return google }
+        return own
     }
 
     func makeSession() -> InputSession {

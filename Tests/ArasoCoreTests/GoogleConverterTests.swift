@@ -31,7 +31,7 @@ import Testing
         let mozc = FakeMozc()
         mozc.clauses["きょうはいいてんき"] = [("きょうは", ["今日は", "京は"]), ("いいてんき", ["いい天気"])]
         mozc.suggestions["きょうはいいてんき"] = [("今日はいい天気", ""), ("今日はいい天気だ", "きょうはいいてんきだ")]
-        let converter = try #require(GoogleJapaneseConverter(transport: mozc))
+        let converter = GoogleJapaneseConverter(transport: mozc, fallback: nil)
         let candidates = converter.candidates(for: "きょうはいいてんき")
         #expect(candidates.map(\.text) == ["今日はいい天気", "今日はいい天気だ", "今日は", "京は",
                                            "きょうはいいてんき", "キョウハイイテンキ"])
@@ -43,13 +43,13 @@ import Testing
     @Test func englishStaysAsTyped() throws {
         let mozc = FakeMozc()
         mozc.clauses["googleで"] = [("google", ["Google"]), ("で", ["で"])]
-        let converter = try #require(GoogleJapaneseConverter(transport: mozc))
+        let converter = GoogleJapaneseConverter(transport: mozc, fallback: nil)
         #expect(converter.candidates(for: "googleで").first?.text == "googleで")
     }
 
     @Test func aLostSessionIsMadeAgain() throws {
         let mozc = FakeMozc()
-        let converter = try #require(GoogleJapaneseConverter(transport: mozc))
+        let converter = GoogleJapaneseConverter(transport: mozc, fallback: nil)
         mozc.session += 1 // the converter restarted
         #expect(converter.candidates(for: "へんかん").first?.text == "変換")
         #expect(mozc.sessionsMade == 2)
@@ -61,7 +61,7 @@ import Testing
         mozc.clauses["きょうは"] = [("きょうは", ["今日は", "京は"])]
         mozc.clauses["きょうはいい"] = [("きょうは", ["今日は", "京は"]), ("いい", ["いい"])]
         mozc.suggestions["ゆーちゅ"] = [("YouTube", "ゆーちゅーぶ")]
-        let converter = try #require(GoogleJapaneseConverter(transport: mozc))
+        let converter = GoogleJapaneseConverter(transport: mozc, fallback: nil)
         // The conversion as it is.
         converter.learn(ConversionCandidate(text: "今日はいい天気", kanaCount: 9), for: "きょうはいいてんき")
         // A first clause, for its own reading.
@@ -78,8 +78,64 @@ import Testing
         #expect(mozc.composition == nil)
     }
 
+    /// A converter that stops answering costs one timeout: that key and the next ones for `pause`
+    /// get macOS's candidates without asking it, and it is asked again after.
+    @Test func macOSConvertsWhileItDoesntAnswer() throws {
+        let mozc = FakeMozc()
+        let apple = RecordingConverter()
+        var clock = Date(timeIntervalSince1970: 0)
+        let converter = GoogleJapaneseConverter(transport: mozc, fallback: apple)
+        converter.now = { clock }
+        #expect(converter.candidates(for: "へんかん").first?.text == "変換")
+
+        mozc.down = true
+        let calls = mozc.calls
+        #expect(converter.candidates(for: "へんかん").map(\.text) == ["macOS へんかん"])
+        #expect(mozc.calls == calls + 1)
+        #expect(mozc.timeouts == [GoogleJapaneseConverter.timeout, GoogleJapaneseConverter.startTimeout])
+
+        mozc.down = false
+        clock += GoogleJapaneseConverter.pause - 1
+        #expect(converter.candidates(for: "かんじ").map(\.text) == ["macOS かんじ"])
+        converter.learn(ConversionCandidate(text: "macOS かんじ", kanaCount: 3), for: "かんじ")
+        #expect(converter.moreCandidates(for: "かんじ").map(\.text) == ["more かんじ"])
+        #expect(mozc.calls == calls + 1)
+        #expect(apple.learned == ["macOS かんじ"])
+
+        clock += 2
+        #expect(converter.candidates(for: "へんかん").first?.text == "変換")
+        #expect(converter.moreCandidates(for: "へんかん").isEmpty)
+    }
+
+    /// Not running when Araso starts and not up within `startTimeout`: macOS's until the pause ends.
+    @Test func startsOnMacOSWhenItDoesntAnswerAtFirst() {
+        let mozc = FakeMozc()
+        mozc.down = true
+        let converter = GoogleJapaneseConverter(transport: mozc, fallback: RecordingConverter())
+        #expect(mozc.calls == 1)
+        #expect(converter.candidates(for: "へんかん").map(\.text) == ["macOS へんかん"])
+        #expect(mozc.calls == 1)
+    }
+
+    /// A commit whose reply was lost may have happened: the session is dropped, never sent a REVERT
+    /// with nothing typed, which would take that commit back.
+    @Test func aLostReplyDropsTheSession() {
+        let mozc = FakeMozc()
+        var clock = Date(timeIntervalSince1970: 0)
+        let converter = GoogleJapaneseConverter(transport: mozc, fallback: RecordingConverter())
+        converter.now = { clock }
+        _ = converter.candidates(for: "へんかん")
+        mozc.loseCommitReply = true
+        let sessions = mozc.sessionsMade
+        converter.learn(ConversionCandidate(text: "返還", kanaCount: 4), for: "へんかん")
+        clock += GoogleJapaneseConverter.pause + 1
+        #expect(converter.candidates(for: "へんかん").first?.text == "変換")
+        #expect(mozc.sessionsMade == sessions + 1)
+        #expect(mozc.committed == ["返還"])
+    }
+
     @Test func realConverter() throws {
-        guard let converter = GoogleJapaneseConverter() else { return }
+        guard let converter = GoogleJapaneseConverter(fallback: nil) else { return }
         let candidates = converter.candidates(for: "きょうはいいてんき")
         #expect(candidates.first?.kanaCount == 9)
         #expect(candidates.contains { $0.kanaCount < 9 })
@@ -90,7 +146,7 @@ import Testing
     /// candidate back first after.
     @Test func realConverterLearns() throws {
         guard ProcessInfo.processInfo.environment["ARASO_GOOGLE_LEARN"] == "1",
-              let converter = GoogleJapaneseConverter() else { return }
+              let converter = GoogleJapaneseConverter(fallback: nil) else { return }
         let reading = "ぬえ"
         let before = converter.candidates(for: reading).filter { $0.kanaCount == 2 && !$0.isPrediction }
         let first = try #require(before.first), second = try #require(before.dropFirst().first)
@@ -109,12 +165,30 @@ final class FakeMozc: MozcTransport {
     var whole: [String: [String]] = ["へんかん": ["変換", "返還"]]
     var suggestions: [String: [(value: String, key: String)]] = [:]
     var session: UInt64 = 1
+    /// Answers nothing, as a converter that hangs or is gone.
+    var down = false
+    /// Commits the next commit, but its reply never comes back.
+    var loseCommitReply = false
+    private(set) var calls = 0
+    private(set) var timeouts: Set<Int32> = []
     private(set) var sessionsMade = 0
     private(set) var committed: [String] = []
     private(set) var composition: String?
     private var segments: [(key: String, value: String, words: [String])] = []
 
     func call(_ request: [UInt8], timeout: Int32) -> [UInt8]? {
+        calls += 1
+        timeouts.insert(timeout)
+        let commits = committed.count
+        guard !down, let reply = answer(request) else { return nil }
+        if loseCommitReply, committed.count > commits {
+            loseCommitReply = false
+            return nil
+        }
+        return reply
+    }
+
+    private func answer(_ request: [UInt8]) -> [UInt8]? {
         guard let input = Protobuf.fields(request) else { return nil }
         let type = input.first { $0.number == 1 }?.varint
         let key = input.first { $0.number == 3 }?.fields
@@ -192,6 +266,16 @@ final class FakeMozc: MozcTransport {
             list.varint(3, category)
         }
     }
+}
+
+/// macOS's engine as the Google converter's fallback: candidates and learning it was handed.
+@MainActor
+final class RecordingConverter: JapaneseConverter {
+    private(set) var learned: [String] = []
+    func candidates(for kana: String) -> [ConversionCandidate] { [ConversionCandidate(text: "macOS " + kana, kanaCount: kana.count)] }
+    func moreCandidates(for kana: String) -> [ConversionCandidate] { [ConversionCandidate(text: "more " + kana, kanaCount: kana.count)] }
+    func learn(_ candidate: ConversionCandidate, for kana: String) { learned.append(candidate.text) }
+    func save() {}
 }
 
 #endif

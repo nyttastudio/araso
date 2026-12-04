@@ -6,38 +6,80 @@ import Foundation
 /// Mozc's session protocol (`Mozc`): its dictionary, and its learning, which this shares both ways
 /// (a choice made here ranks first in Google Japanese Input too, and the other way round).
 ///
-/// `init` returns nil where Google Japanese Input isn't installed or doesn't answer; the caller
-/// falls back to macOS's engine. Nothing here asks the converter to change its settings or clear
-/// what it learned: it is the user's Japanese input method as well.
+/// `init` returns nil where Google Japanese Input isn't installed. Where its converter stops
+/// answering, `fallback` (macOS's engine) converts instead, at once and for `pause`, so a converter
+/// that hangs costs one `timeout`, not one per key. Nothing here asks the converter to change its
+/// settings or clear what it learned: it is the user's Japanese input method as well.
 @MainActor
 public final class GoogleJapaneseConverter: JapaneseConverter {
     private let transport: MozcTransport
+    private let fallback: JapaneseConverter?
     private var session: UInt64?
+    /// Until when requests go to `fallback` without asking the converter.
+    private var pausedUntil: Date?
+    /// Whether `fallback` gave the last candidates, so `learn` and `moreCandidates` go to it.
+    private var fallbackServed = false
+    var now: () -> Date = Date.init
     /// Whether the session has something typed or converted, which a REVERT cancels. Never sent
     /// otherwise: with nothing typed, REVERT takes back what the last commit taught the converter.
     private var composing = false
 
-    public convenience init?() {
+    public convenience init?(fallback: JapaneseConverter?) {
         guard let transport = MachMozcTransport() else { return nil }
-        self.init(transport: transport)
+        self.init(transport: transport, fallback: fallback)
     }
 
-    init?(transport: MozcTransport) {
+    /// The converter starts on demand (launchd, at the lookup), so the first session may wait for it,
+    /// up to `startTimeout`; one that doesn't come starts the pause rather than giving up for good.
+    init(transport: MozcTransport, fallback: JapaneseConverter?) {
         self.transport = transport
-        // The converter starts on demand: the first request may wait for it.
-        guard createSession(timeout: 3000) != nil,
-              candidates(for: "へんかん").contains(where: { $0.text == "変換" }) else { return nil }
+        self.fallback = fallback
+        _ = createSession(timeout: Self.startTimeout)
     }
 
     isolated deinit {
         if let session { _ = transport.call(Mozc.Input(command: .deleteSession, session: session).encoded(), timeout: Self.timeout) }
     }
 
-    /// Milliseconds a request may take; a conversion takes 1–2.
-    nonisolated private static let timeout: Int32 = 500
+    /// Milliseconds a request may wait to be sent, and again for its reply; a conversion takes 1–3
+    /// (7 at most over 80, measured).
+    nonisolated static let timeout: Int32 = 50
+    /// Milliseconds the first session may take while the converter starts.
+    nonisolated static let startTimeout: Int32 = 1000
+    /// How long the converter isn't asked after it didn't answer.
+    static let pause: TimeInterval = 30
+
+    private var paused: Bool {
+        guard let pausedUntil else { return false }
+        if now() < pausedUntil { return true }
+        self.pausedUntil = nil
+        return false
+    }
+
+    /// No reply: what was sent may or may not have happened, so the session is dropped unasked
+    /// (a REVERT sent to it with nothing typed would take back a commit) and the converter rests.
+    private func failed() {
+        session = nil
+        composing = false
+        pausedUntil = now().addingTimeInterval(Self.pause)
+    }
 
     public func candidates(for kana: String) -> [ConversionCandidate] {
         guard !kana.isEmpty else { return [] }
+        if !paused, let candidates = googleCandidates(for: kana), !paused {
+            fallbackServed = false
+            return candidates
+        }
+        fallbackServed = true
+        return fallback?.candidates(for: kana)
+            ?? [kana, RomajiComposer.katakana(kana)].map { ConversionCandidate(text: $0, kanaCount: kana.count) }
+    }
+
+    public func moreCandidates(for kana: String) -> [ConversionCandidate] {
+        fallbackServed ? fallback?.moreCandidates(for: kana) ?? [] : []
+    }
+
+    private func googleCandidates(for kana: String) -> [ConversionCandidate]? {
         defer { cancel() }
         let typed = type(kana)
         // Suggestions for what was typed: the reading itself (今日はいい天気) or a completion of it
@@ -74,8 +116,10 @@ public final class GoogleJapaneseConverter: JapaneseConverter {
     /// learns it there: the conversion as it is, a candidate of the reading as one clause, or a
     /// suggestion. Anything else (a text replacement, a number kept as typed) teaches nothing.
     public func learn(_ candidate: ConversionCandidate, for kana: String) {
+        if fallbackServed { return fallback?.learn(candidate, for: kana) ?? () }
         let reading = String(kana.prefix(candidate.kanaCount))
-        guard !reading.isEmpty else { return }
+        // Google's candidate, but it stopped answering since: nothing, rather than macOS's learning it.
+        guard !reading.isEmpty, !paused else { return }
         defer { cancel() }
         let wanted = { (value: String) in AppleJapaneseConverter.keepingEnglish(of: reading, in: value) == candidate.text }
         if !candidate.isPrediction, type(reading) != nil, let converted = send(.key(.space)),
@@ -99,14 +143,15 @@ public final class GoogleJapaneseConverter: JapaneseConverter {
     }
 
     /// The converter keeps what it learns itself.
-    public func save() {}
+    public func save() { fallback?.save() }
 
     /// The reading typed into an empty composition.
     private func type(_ text: String) -> Mozc.Output? {
         cancel()
         guard !composing else { return nil }
         let typed = send(.type(text))
-        composing = typed.map { !$0.segments.isEmpty } ?? true
+        // No reply drops the session (`failed`), so there is nothing left to cancel.
+        composing = typed.map { !$0.segments.isEmpty } ?? false
         return typed
     }
 
@@ -119,15 +164,18 @@ public final class GoogleJapaneseConverter: JapaneseConverter {
     }
 
     /// One request in this converter's session, made again (and the session with it) once when the
-    /// converter lost it: it restarted, or dropped the session after a long idle time.
-    private func send(_ input: Mozc.Input, timeout: Int32 = timeout) -> Mozc.Output? {
+    /// converter lost it: it restarted, or dropped the session after a long idle time. No reply, or
+    /// one that can't be read, isn't tried again: it pauses the converter.
+    private func send(_ input: Mozc.Input) -> Mozc.Output? {
         for _ in 0..<2 {
-            guard let session = session ?? createSession(timeout: timeout) else { return nil }
+            guard !paused, let session = session ?? createSession(timeout: Self.timeout) else { return nil }
             var input = input
             input.session = session
-            if let reply = transport.call(input.encoded(), timeout: timeout).flatMap(Mozc.Output.init), !reply.failed {
-                return reply
+            guard let reply = transport.call(input.encoded(), timeout: Self.timeout).flatMap(Mozc.Output.init) else {
+                failed()
+                return nil
             }
+            if !reply.failed { return reply }
             self.session = nil
             composing = false
         }
@@ -135,8 +183,11 @@ public final class GoogleJapaneseConverter: JapaneseConverter {
     }
 
     private func createSession(timeout: Int32) -> UInt64? {
-        let reply = transport.call(Mozc.Input(command: .createSession).encoded(), timeout: timeout).flatMap(Mozc.Output.init)
-        session = reply?.failed == false ? reply?.session : nil
+        guard let reply = transport.call(Mozc.Input(command: .createSession).encoded(), timeout: timeout).flatMap(Mozc.Output.init) else {
+            failed()
+            return nil
+        }
+        session = reply.failed ? nil : reply.session
         return session
     }
 }
@@ -253,7 +304,7 @@ final class MachMozcTransport: MozcTransport {
 /// Google Japanese Input's converter is reached over Mach messages: elsewhere `init` returns nil.
 @MainActor
 public final class GoogleJapaneseConverter: JapaneseConverter {
-    public init?() { return nil }
+    public init?(fallback: JapaneseConverter?) { return nil }
     public func candidates(for kana: String) -> [ConversionCandidate] { [] }
     public func learn(_ candidate: ConversionCandidate, for kana: String) {}
     public func save() {}
