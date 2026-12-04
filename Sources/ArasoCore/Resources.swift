@@ -29,6 +29,11 @@ public enum Resources {
         url("kana_trigrams.txt", development: packageRoot.appendingPathComponent("Sources/ArasoCore/Data/kana_trigrams.txt"))
     }
 
+    /// Japanese kana words seen in sentences, with counts (Tatoeba train split; build_japanese_words.py).
+    public static var japaneseWords: URL? {
+        url("japanese_words.txt", development: packageRoot.appendingPathComponent("Sources/ArasoCore/Data/japanese_words.txt"))
+    }
+
     /// Character trigrams of written Japanese, for reranking conversions (build_text_model.py).
     public static var textModel: URL? {
         url("text_trigrams.txt", development: packageRoot.appendingPathComponent("Sources/ArasoCore/Data/text_trigrams.txt"))

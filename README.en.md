@@ -739,11 +739,12 @@ most frequent English and Korean words are also scored after each kind of word
 
 | | after nothing | after the same language | after the other | after Japanese |
 | --- | --- | --- | --- | --- |
-| Korean words | 9 / 31 | 2 / 13 | 10 / 55 | 9 / 32 |
-| English words | 2 / 48 | 0 / 24 | 8 / 71 | 2 / 86 |
+| Korean words | 9 / 31 | 2 / 9 | 10 / 54 | 9 / 33 |
+| English words | 2 / 48 | 0 / 24 | 8 / 73 | 5 / 142 |
 
 Before the SCOWL and Korean word lists and the switch-aware nudge, that was 94 / 785 in all; now
-it is 42 / 360. These lists were used while tuning those rules, so they're a guide, not a
+it is 45 / 414 (the misses for English after Japanese include overlapping words typed far more
+often as Japanese there, such as `wake`/わけ, `mama`/まま, `san`/さん and `sore`/それ). These lists were used while tuning those rules, so they're a guide, not a
 held-out score. Many remaining misses are genuinely ambiguous keys: `so`/내, `go`/해, `did`/양.
 
 </details>
@@ -788,7 +789,7 @@ printf 'きょうはいいてんきですね\n' | swift run araso-cli --convert
 | --- | --- |
 | `Sources/ArasoCore` | composers, engines, conversion, `InputSession` (all typing logic) |
 | `Sources/Araso` | InputMethodKit server, a thin controller over `InputSession`, candidate window, settings window |
-| `Sources/ArasoCore/Data` | kana and written-Japanese trigrams, Korean syllables and words, English words |
+| `Sources/ArasoCore/Data` | kana and written-Japanese trigrams and words, Korean syllables and words, English words |
 | `tools/` | corpus → romaji, model builders, evaluation set and accuracy (python3, no packages) |
 | `windows/`, `linux/` | the Windows (TSF) and Linux (fcitx5) input methods: [docs/windows-port.md](docs/windows-port.md), [docs/linux-port.md](docs/linux-port.md) |
 
@@ -800,7 +801,7 @@ or copied into it in `Contents/Resources/ThirdPartyNotices.txt`, collected by
 
 - Kanji conversion: the Japanese engine that ships with macOS, loaded at runtime (not bundled).
 - AzooKey Kana-Kanji Converter (the stand-in): MIT; its dictionary: Apache-2.0.
-- Tatoeba sentences (kana and written-Japanese models, Korean syllable and word counts;
+- Tatoeba sentences (kana and written-Japanese models, Japanese word counts, Korean syllable and word counts;
   evaluation): CC-BY 2.0 FR, https://tatoeba.org.
 - English words, how common they are, and acronyms: [SCOWL](http://wordlist.aspell.net) (permissive,
   notice in the app). macOS's `/usr/share/dict/words` trains the letter trigrams at runtime.

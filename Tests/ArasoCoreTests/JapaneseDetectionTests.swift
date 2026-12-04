@@ -53,6 +53,51 @@ let trilingual = HeuristicEngine(english: sharedEngine.english, korean: sharedEn
         #expect(trilingual.decide("kamiwo", context: DecisionContext(previousLanguage: .japanese)).language == .japanese)
     }
 
+    @Test func japaneseWordListLoads() {
+        #expect(JapaneseModel.shared?.isKnownWord("それ") == true)
+        #expect(JapaneseModel.shared?.isCommonWord("それ") == true)
+        #expect(JapaneseModel.shared?.isKnownWord("もの") == true)
+        #expect(JapaneseModel.shared?.isKnownWord("どん") == true)
+        #expect(JapaneseModel.shared?.isCommonWord("どん") == false)
+    }
+
+    /// Frequent Japanese words whose romaji is also an English word (それ, もの, ため, もっと,
+    /// おれ, なん, たら, いけ, まえ, ほん) stay Japanese after Japanese, while remaining English
+    /// standalone and after English.
+    @Test(arguments: [
+        ("sore", "それ"), ("mono", "もの"), ("tame", "ため"), ("motto", "もっと"),
+        ("ore", "おれ"), ("nan", "なん"), ("tara", "たら"), ("ike", "いけ"),
+        ("mae", "まえ"), ("hon", "ほん"),
+    ])
+    func japaneseOverlapWordsAfterJapanese(keys: String, kana: String) {
+        let afterJa = trilingual.decide(keys, context: DecisionContext(previousLanguage: .japanese))
+        #expect(afterJa.language == .japanese && afterJa.output == kana, "\(keys) after ja: \(afterJa.output) \(afterJa.explanation)")
+
+        let standalone = trilingual.decide(keys, context: DecisionContext())
+        #expect(standalone.language == .english, "\(keys) standalone: \(standalone.output) \(standalone.explanation)")
+
+        let afterEn = trilingual.decide(keys, context: DecisionContext(previousLanguage: .english))
+        #expect(afterEn.language == .english, "\(keys) after en: \(afterEn.output) \(afterEn.explanation)")
+    }
+
+    /// Words ending in `n` (`hon`, `nan`, `san`, `shin`) leave `n` pending while typing; the
+    /// preview (`partial: true`) must still match the committed `.japanese` decision.
+    @Test(arguments: ["hon", "nan", "san", "shin"])
+    func trailingNJapaneseOverlapMatchesInPartialPreview(keys: String) {
+        let preview = trilingual.decide(keys, context: DecisionContext(previousLanguage: .japanese, partial: true))
+        let commit = trilingual.decide(keys, context: DecisionContext(previousLanguage: .japanese, partial: false))
+        #expect(preview.language == .japanese, "\(keys) preview: \(preview.output) \(preview.explanation)")
+        #expect(commit.language == .japanese, "\(keys) commit: \(commit.output) \(commit.explanation)")
+    }
+
+    /// Core SCOWL 10 English words and everyday SCOWL 20–35 words whose kana match only rare
+    /// Japanese words stay English even right after Japanese.
+    @Test(arguments: ["you", "made", "same", "make", "take", "home", "name", "don", "mate", "nose", "shine", "opera"])
+    func commonEnglishWordsStayEnglishAfterJapanese(word: String) {
+        let d = trilingual.decide(word, context: DecisionContext(previousLanguage: .japanese))
+        #expect(d.language == .english, "\(word) after ja: \(d.output) \(d.explanation)")
+    }
+
     @Test func escCycleIncludesJapaneseOnlyWhenEnabled() {
         #expect(Language.korean.next(for: "sushi", japanese: true) == .japanese)
         #expect(Language.korean.next(for: "sushi", japanese: false) == .english)

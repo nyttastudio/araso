@@ -100,7 +100,10 @@ guards; an entry limited to apps applies to the keys as a whole, by `DecisionCon
   toward the previous word's language, less (`switchBiasFactor`) when the keys are a word of
   another language: a known English word (not a rare one, SCOWL above `extraLevel`, against a
   Korean word on the same keys: `ths` 손), a known Korean word, or clean kana of 4+ at
-  `japanesePhrase`'s score (`inumanisentaku` after English). A dictionary word with a capital on
+  `japanesePhrase`'s score (`inumanisentaku` after English). In Japanese context, clean 2+ kana
+  words of 3+ keys in `Data/japanese_words.txt` (Tatoeba train split) get `japaneseKnownFloor`
+  (any listed word against unknown or rare SCOWL 40–50 English; `JapaneseModel.isCommonWord`,
+  count >= 200, against SCOWL 20–35; never against core SCOWL 10). A dictionary word with a capital on
   a Korean shift key inside (`wOrk`, 쟤가) gets no English floor.
 - `render(_:as: .mixed)` uses the engine's split when the engine makes one, else the plain
   particle split (what an Esc-forced mixed reading shows).

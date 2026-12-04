@@ -161,6 +161,11 @@ public final class HeuristicEngine: DecisionEngine, @unchecked Sendable {
     /// are an English word: that list comes from subtitles, and work (재가) or ahem (모드) must
     /// stay English.
     public var koreanKnownFloor = (long: -1.4, short: -2.0)
+    /// Score floors (in the post-offset scale) for a frequent Japanese kana word seen in
+    /// Japanese text (それ, もの, ため, もっと, なん…), applied in Japanese context when the keys
+    /// aren't an everyday SCOWL level-10 English word (you, made, same stay English).
+    public var japaneseKnownFloor = (long: -1.4, short: -2.0)
+
     /// How far Japanese must lead before a known English word is turned into kana
     /// outside Japanese text.
     public var englishWordProtection = 1.0
@@ -282,9 +287,47 @@ public final class HeuristicEngine: DecisionEngine, @unchecked Sendable {
             max(j.averageLogProbability, (segmented?.score).map { $0 / Double(keys.count) } ?? -.infinity)
         }
 
+        let inJapaneseContext = context.previousLanguage?.sentenceLanguage == .japanese || context.nudge == .japanese
+        // A Japanese kana word (2+ kana, 3+ keys) in Japanese context gets a floor matching
+        // English/Korean:
+        // - against unknown or rare English (SCOWL > extraLevel: mono, tara, nan, ike, mae, hon):
+        //   any word in `japanese_words.txt` (count >= 10) qualifies.
+        // - against everyday SCOWL 20–35 English: only a high-frequency Japanese word
+        //   (`isCommonWord`, count >= 200: sore, tame, motto, wake, mama, ore, dame) qualifies,
+        //   so rarer collisions (don, mate, nose, shine, opera, bare) stay English.
+        // - core SCOWL 10 English (you, made, make, take, same, home, name) stays English.
+        // Checked on the finished reading while typing too: a trailing `n` (`hon`, `shin`) stays
+        // pending in partial mode, so checking only `j` would mismatch the preview and the commit.
+        let knownJapaneseWord: Bool
+        if inJapaneseContext, let j, let japanese, keys.count >= 3, j.composition.strayLetters == 0 {
+            let finished = (context.partial && !j.composition.pending.isEmpty)
+                ? RomajiComposer.compose(keys, partial: false)
+                : j.composition
+            if finished.isClean {
+                let englishLevel = known ? (english.level(keys) ?? 0) : Int.max
+                if englishLevel > EnglishModel.extraLevel {
+                    knownJapaneseWord = japanese.isKnownWord(finished.text)
+                } else if englishLevel > 10 {
+                    knownJapaneseWord = japanese.isCommonWord(finished.text)
+                } else {
+                    knownJapaneseWord = false
+                }
+            } else {
+                knownJapaneseWord = false
+            }
+        } else {
+            knownJapaneseWord = false
+        }
         var scores: [(Language, Double)] = [(.english, e)]
         if let k { scores.append((.korean, k.averageLogProbability + koreanOffset)) }
-        if let japaneseScore { scores.append((.japanese, japaneseScore + japaneseOffset)) }
+        if let japaneseScore {
+            var ja = japaneseScore + japaneseOffset
+            if knownJapaneseWord {
+                let floor = keys.count >= 4 ? japaneseKnownFloor.long : japaneseKnownFloor.short
+                ja = max(ja, floor)
+            }
+            scores.append((.japanese, ja))
+        }
         if let previous = context.previousLanguage?.sentenceLanguage, let i = scores.firstIndex(where: { $0.0 == previous }) {
             var bias = previous == .japanese ? japaneseContextBias : contextBias
             // A rare English word (ths, dork, aha: SCOWL above `extraLevel`) doesn't hold the pull
@@ -295,7 +338,9 @@ public final class HeuristicEngine: DecisionEngine, @unchecked Sendable {
             // a kana score without the end of the phrase runs higher (ふっりれき passed as one), and a
             // last n is pending while typing, so the partial reading of すみません isn't clean.
             let knownJapanese: Bool
-            if !known, let j, j.composition.strayLetters == 0 {
+            if knownJapaneseWord {
+                knownJapanese = true
+            } else if !known, let j, j.composition.strayLetters == 0 {
                 let finished = context.partial ? japanese?.score(keys: keys, partial: false) : j
                 knownJapanese = finished.map {
                     $0.composition.isClean && $0.composition.kanaCount >= japanesePhrase.kana && $0.averageLogProbability >= japanesePhrase.score

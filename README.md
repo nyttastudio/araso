@@ -650,10 +650,11 @@ macOS 내부 기능이라, 불러오지 못하는 macOS에서는 앱에 든
 
 | | 앞에 아무것도 없을 때 | 같은 언어 뒤 | 다른 언어 뒤 | 일본어 뒤 |
 | --- | --- | --- | --- | --- |
-| 한국어 단어 | 9 / 31 | 2 / 13 | 10 / 55 | 9 / 32 |
-| 영어 단어 | 2 / 48 | 0 / 24 | 8 / 71 | 2 / 86 |
+| 한국어 단어 | 9 / 31 | 2 / 9 | 10 / 54 | 9 / 33 |
+| 영어 단어 | 2 / 48 | 0 / 24 | 8 / 73 | 5 / 142 |
 
-SCOWL 목록, 한국어 단어 목록, 언어 전환을 고려한 기울기를 넣기 전에는 모두 합쳐 94 / 785였고, 지금은 42 / 360입니다.
+SCOWL 목록, 한국어 단어 목록, 언어 전환을 고려한 기울기를 넣기 전에는 모두 합쳐 94 / 785였고, 지금은 45 / 414입니다
+(일본어 뒤 영어 오답에는 `wake`/わけ, `mama`/まま, `san`/さん, `sore`/それ처럼 일본어에서 더 자주 쓰는 겹치는 단어가 포함됩니다).
 이 목록은 규칙을 다듬을 때 썼으므로 참고용 점수입니다. 남은 오답 중 상당수는 키 자체가 정말로 애매한 경우입니다:
 `so`/내, `go`/해, `did`/양.
 
@@ -697,7 +698,7 @@ printf 'きょうはいいてんきですね\n' | swift run araso-cli --convert
 | --- | --- |
 | `Sources/ArasoCore` | 조합기, 엔진, 변환, `InputSession` (입력 로직 전부) |
 | `Sources/Araso` | InputMethodKit 서버, `InputSession` 위의 얇은 컨트롤러, 후보 창, 설정 창 |
-| `Sources/ArasoCore/Data` | 가나·일본어 문어 3-그램, 한국어 음절과 단어, 영어 단어 |
+| `Sources/ArasoCore/Data` | 가나·일본어 문어 3-그램과 단어, 한국어 음절과 단어, 영어 단어 |
 | `tools/` | 말뭉치 → 로마자, 모델 생성, 평가 데이터와 정확도 (python3, 추가 패키지 없음) |
 | `windows/`, `linux/` | Windows(TSF)와 Linux(fcitx5) 입력기: [docs/windows-port.md](docs/windows-port.md), [docs/linux-port.md](docs/linux-port.md) |
 
@@ -708,7 +709,7 @@ Araso는 MIT 라이선스입니다([LICENSE](LICENSE)). 앱에 컴파일되거�
 
 - 한자 변환: macOS에 들어 있는 일본어 변환 엔진을 실행할 때 불러 씁니다(앱에 포함하지 않음).
 - AzooKey Kana-Kanji Converter(대신 쓰는 변환기): MIT, 사전: Apache-2.0.
-- Tatoeba 문장(가나·일본어 문어 모델, 한국어 음절·단어 빈도, 평가): CC-BY 2.0 FR, https://tatoeba.org.
+- Tatoeba 문장(가나·일본어 문어 모델, 일본어·한국어 단어와 음절 빈도, 평가): CC-BY 2.0 FR, https://tatoeba.org.
 - 영어 단어와 빈도, 약어: [SCOWL](http://wordlist.aspell.net) (자유 라이선스, 고지는 앱에 포함).
   macOS의 `/usr/share/dict/words`로 실행할 때 글자 3-그램을 학습합니다.
 - 영어·한국어 빈도 목록: [hermitdave/FrequencyWords](https://github.com/hermitdave/FrequencyWords), CC-BY-SA 4.0.
