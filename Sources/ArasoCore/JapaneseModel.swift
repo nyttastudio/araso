@@ -20,6 +20,15 @@ public final class JapaneseModel: @unchecked Sendable {
     private var trigramContexts: [String: Float] = [:]
     private var total: Float = 0
     private let vocabulary: Float
+    /// Clean kana words seen in Japanese sentences with their counts (Data/japanese_words.txt,
+    /// Tatoeba train split): それ, もの, ため, もっと, なん…
+    private let words: [String: Int]
+
+    /// Words seen at least this many times in Tatoeba are common enough to compete with
+    /// everyday SCOWL 20–35 English words (sore=それ, tame=ため, motto=もっと, wake=わけ, mama=まま)
+    /// inside Japanese text, while rarer collisions (don=どん, mate=まて, nose=のせ, shine=しね)
+    /// stay English.
+    public static let commonWordCount = 200
 
     /// Non-letters that belong inside a Japanese phrase: ん (n'), ー, and the full-width symbols
     /// (、。？！「」・…).
@@ -28,7 +37,7 @@ public final class JapaneseModel: @unchecked Sendable {
     static let strayLetterLogP = -13.0
     static let pendingLogP = -3.5
 
-    public init?(contentsOf url: URL) {
+    public init?(contentsOf url: URL, words: [String: Int]? = nil) {
         guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
         var symbols = Set<Character>()
         for line in text.split(whereSeparator: \.isNewline) {
@@ -47,11 +56,29 @@ public final class JapaneseModel: @unchecked Sendable {
         }
         guard total > 0 else { return nil }
         vocabulary = Float(symbols.count)
+        self.words = words ?? Self.corpusWords
     }
 
-    public static let shared: JapaneseModel? = Resources.kanaModel.flatMap(JapaneseModel.init(contentsOf:))
+    private static let corpusWords: [String: Int] = {
+        guard let url = Resources.japaneseWords, let text = try? String(contentsOf: url, encoding: .utf8) else { return [:] }
+        var counts: [String: Int] = [:]
+        for line in text.split(whereSeparator: \.isNewline) {
+            let parts = line.split(separator: "\t")
+            guard parts.count == 2, let count = Int(parts[1]) else { continue }
+            counts[String(parts[0])] = count
+        }
+        return counts
+    }()
+
+    /// A clean kana word occurring in Japanese sentences (2+ kana, count >= 10).
+    public func isKnownWord(_ kana: String) -> Bool { words[kana] != nil }
+
+    /// A high-frequency Japanese kana word (count >= `commonWordCount`).
+    public func isCommonWord(_ kana: String) -> Bool { (words[kana] ?? 0) >= Self.commonWordCount }
+
+    public static let shared: JapaneseModel? = Resources.kanaModel.flatMap { JapaneseModel(contentsOf: $0) }
     /// The same kind of model over written Japanese (kanji + kana), for reranking conversions.
-    public static let text: JapaneseModel? = Resources.textModel.flatMap(JapaneseModel.init(contentsOf:))
+    public static let text: JapaneseModel? = Resources.textModel.flatMap { JapaneseModel(contentsOf: $0, words: [:]) }
 
     /// Interpolated trigram probability of `c` after `a b`.
     private func probability(_ a: String, _ b: String, _ c: String) -> Double {

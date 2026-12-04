@@ -39,6 +39,7 @@ if [[ ! -f data/ja_tokens.jsonl ]]; then
 fi
 if [[ "${1:-}" == "--models" ]]; then
   python3 build_kana_model.py $cli data/ja_tokens.jsonl ../Sources/ArasoCore/Data/kana_trigrams.txt data/ja_eval.tsv
+  python3 build_japanese_words.py $cli data/ja_tokens.jsonl ../Sources/ArasoCore/Data/japanese_words.txt
   python3 build_text_model.py data/ja_tokens.jsonl ../Sources/ArasoCore/Data/text_trigrams.txt 2
   python3 build_korean_syllables.py data/kor_sentences.tsv ../Sources/ArasoCore/Data/korean_syllables.txt
   python3 build_korean_words.py data/kor_sentences.tsv ../Sources/ArasoCore/Data/korean_words.txt

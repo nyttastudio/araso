@@ -697,7 +697,7 @@ printf 'きょうはいいてんきですね\n' | swift run araso-cli --convert
 | --- | --- |
 | `Sources/ArasoCore` | 조합기, 엔진, 변환, `InputSession` (입력 로직 전부) |
 | `Sources/Araso` | InputMethodKit 서버, `InputSession` 위의 얇은 컨트롤러, 후보 창, 설정 창 |
-| `Sources/ArasoCore/Data` | 가나·일본어 문어 3-그램, 한국어 음절과 단어, 영어 단어 |
+| `Sources/ArasoCore/Data` | 가나·일본어 문어 3-그램과 단어, 한국어 음절과 단어, 영어 단어 |
 | `tools/` | 말뭉치 → 로마자, 모델 생성, 평가 데이터와 정확도 (python3, 추가 패키지 없음) |
 | `windows/`, `linux/` | Windows(TSF)와 Linux(fcitx5) 입력기: [docs/windows-port.md](docs/windows-port.md), [docs/linux-port.md](docs/linux-port.md) |
 
@@ -708,7 +708,7 @@ Araso는 MIT 라이선스입니다([LICENSE](LICENSE)). 앱에 컴파일되거�
 
 - 한자 변환: macOS에 들어 있는 일본어 변환 엔진을 실행할 때 불러 씁니다(앱에 포함하지 않음).
 - AzooKey Kana-Kanji Converter(대신 쓰는 변환기): MIT, 사전: Apache-2.0.
-- Tatoeba 문장(가나·일본어 문어 모델, 한국어 음절·단어 빈도, 평가): CC-BY 2.0 FR, https://tatoeba.org.
+- Tatoeba 문장(가나·일본어 문어 모델, 일본어·한국어 단어와 음절 빈도, 평가): CC-BY 2.0 FR, https://tatoeba.org.
 - 영어 단어와 빈도, 약어: [SCOWL](http://wordlist.aspell.net) (자유 라이선스, 고지는 앱에 포함).
   macOS의 `/usr/share/dict/words`로 실행할 때 글자 3-그램을 학습합니다.
 - 영어·한국어 빈도 목록: [hermitdave/FrequencyWords](https://github.com/hermitdave/FrequencyWords), CC-BY-SA 4.0.

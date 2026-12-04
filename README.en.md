@@ -788,7 +788,7 @@ printf 'きょうはいいてんきですね\n' | swift run araso-cli --convert
 | --- | --- |
 | `Sources/ArasoCore` | composers, engines, conversion, `InputSession` (all typing logic) |
 | `Sources/Araso` | InputMethodKit server, a thin controller over `InputSession`, candidate window, settings window |
-| `Sources/ArasoCore/Data` | kana and written-Japanese trigrams, Korean syllables and words, English words |
+| `Sources/ArasoCore/Data` | kana and written-Japanese trigrams and words, Korean syllables and words, English words |
 | `tools/` | corpus → romaji, model builders, evaluation set and accuracy (python3, no packages) |
 | `windows/`, `linux/` | the Windows (TSF) and Linux (fcitx5) input methods: [docs/windows-port.md](docs/windows-port.md), [docs/linux-port.md](docs/linux-port.md) |
 
@@ -800,7 +800,7 @@ or copied into it in `Contents/Resources/ThirdPartyNotices.txt`, collected by
 
 - Kanji conversion: the Japanese engine that ships with macOS, loaded at runtime (not bundled).
 - AzooKey Kana-Kanji Converter (the stand-in): MIT; its dictionary: Apache-2.0.
-- Tatoeba sentences (kana and written-Japanese models, Korean syllable and word counts;
+- Tatoeba sentences (kana and written-Japanese models, Japanese word counts, Korean syllable and word counts;
   evaluation): CC-BY 2.0 FR, https://tatoeba.org.
 - English words, how common they are, and acronyms: [SCOWL](http://wordlist.aspell.net) (permissive,
   notice in the app). macOS's `/usr/share/dict/words` trains the letter trigrams at runtime.
