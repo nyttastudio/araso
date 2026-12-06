@@ -119,15 +119,13 @@ public final class EnglishModel: @unchecked Sendable {
         let norm = normalized(raw)
         stemLevels = stems.map { normalized($0).plain }
         for word in spelling ?? Array(norm.plain.keys) {
-            var a = 0, b = 0, c = 0, hasLetters = false
-            var valid = true
-            for scalar in word.unicodeScalars {
+            let scalars = word.unicodeScalars
+            guard !scalars.isEmpty,
+                  scalars.allSatisfy({ (65...90).contains($0.value) || (97...122).contains($0.value) }) else { continue }
+            var a = 0, b = 0, c = 0
+            for scalar in scalars {
                 let v = Int(scalar.value)
-                let d: Int
-                if v >= 97 && v <= 122 { d = v - 96 }
-                else if v >= 65 && v <= 90 { d = v - 64 }
-                else { valid = false; break }
-                hasLetters = true
+                let d = v >= 97 ? v - 96 : v - 64
                 bi[c * n + d] += 1
                 biCtx[c] += 1
                 let bc = b * n + c
@@ -138,7 +136,6 @@ public final class EnglishModel: @unchecked Sendable {
                 fourCtx[abc] += 1
                 (a, b, c) = (b, c, d)
             }
-            guard valid, hasLetters else { continue }
             bi[c * n] += 1
             biCtx[c] += 1
             let bc = b * n + c
@@ -203,11 +200,16 @@ public final class EnglishModel: @unchecked Sendable {
     public func level(_ token: String) -> Int? {
         let lower = token.lowercased()
         if lower.contains("'") {
-            if let level = apostropheLevels[lower] { return level }
-            if lower.hasSuffix("'s") {
+            if lower.hasSuffix("'s"), !Self.contractionPossessives.contains(lower) {
                 let stem = String(lower.dropLast(2))
-                if stem.count >= 2, !stem.contains("'"), let level = level(stem) { return level }
+                if stem.count >= 2, !stem.contains("'") {
+                    let stemLevel = level(stem)
+                    let exactLevel = apostropheLevels[lower]
+                    if let s = stemLevel, let e = exactLevel { return min(s, e) }
+                    if let s = stemLevel { return s }
+                }
             }
+            if let level = apostropheLevels[lower] { return level }
         }
         let w = lower.filter { $0 != "'" }
         if let level = levels[w] { return level }

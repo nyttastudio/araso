@@ -301,8 +301,9 @@ public final class HeuristicEngine: DecisionEngine, @unchecked Sendable {
         // Japanese phrase; outside Japanese context, `yi`/`wu` and repeated-letter runs (`iii`, `ooo`)
         // aren't either.
         let j: JapaneseModel.Score?
+        let romajiLower = LatinLayout.romajiKeys(keys).lowercased()
         let skipJapanese = (!context.partial && keys.count == 1)
-            || (!inJapaneseContext && (keys == "yi" || keys == "wu" || Self.isAllSameLetter(keys)))
+            || (!inJapaneseContext && (romajiLower == "yi" || romajiLower == "wu" || Self.isAllSameLetter(keys)))
         if let japanese, !skipJapanese, !keys.contains(where: \.isUppercase), JapaneseModel.canScoreKeys(keys) {
             if context.partial && !known && !chat {
                 let partialComposition = RomajiComposer.compose(keys, partial: true)

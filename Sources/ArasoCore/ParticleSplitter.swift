@@ -293,11 +293,12 @@ public struct ParticleSplitter: Sendable {
         if !korean, let level = nameLevel(front) {
             return (weights.name - weights.perLevel * Double(max(0, level - 10)), true)
         }
-        // Two-letter consonant-only lowercase acronyms (ms, kb, mb, gb, px, pr, mm) and two-letter
-        // TitleCase names (Qt, Go) before a Korean particle, when the front itself doesn't read as
-        // clean Hangul (so/go/to stay Korean; Japanese particles still require 3 letters: so+が,
-        // me+で are Japanese). Scored as unknown spelling (no dictionary floor), so real names like
-        // kraus or Bork still beat the split on English spelling.
+        // Two-letter consonant-only lowercase acronyms (ms, kb, mb, gb, px, pr, mm) and consonant-only
+        // TitleCase names (Qt, Vs) before a Korean particle, when the front itself doesn't read as
+        // clean Hangul (so/go/to stay Korean, and vowel-bearing Berk/Gork stay whole English rather
+        // than splitting as Be+가/Go+가; Japanese particles still require 3 letters: so+が, me+で are
+        // Japanese). Scored as unknown spelling (no dictionary floor), so real names like kraus or
+        // Bork still beat the split on English spelling.
         if front.count == 2 {
             guard forKoreanParticle, !korean else { return nil }
             let spelling = english.averageLogProbability(front) * 2

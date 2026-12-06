@@ -256,11 +256,19 @@ let sharedEngine = HeuristicEngine()
         #expect(d.language == .english, "\(keys) → \(d.output) \(d.explanation)")
     }
 
-    @Test(arguments: [("zz", "ㅋㅋ"), ("gg", "ㅎㅎ"), ("nn", "ㅜㅜ"), ("rt", "ㄱㅅ"),
+    @Test(arguments: [("zz", "ㅋㅋ"), ("gg", "ㅎㅎ"), ("nn", "ㅜㅜ"), ("rt", "ㄱㅅ"), ("wt", "ㅈㅅ"),
                       ("eh", "도"), ("Eh", "또"), ("Eks", "딴"), ("xoq", "탭"), ("rkqt", "값")])
     func chatJamoAndMonosyllabicKoreanWords(keys: String, expected: String) {
         let d = sharedEngine.decide(keys, context: DecisionContext())
         #expect(d.language == .korean && d.output == expected, "\(keys) → \(d.output) \(d.explanation)")
+    }
+
+    @Test func possessivePrefersStemLevelAndApostropheSpellingIsSkipped() {
+        let clean = EnglishModel(levels: ["burble": 40, "it's": 10], spelling: ["hello", "world"])
+        let withApostrophe = EnglishModel(levels: ["burble": 40, "burble's": 55, "it's": 10], spelling: ["hello", "world", "y'all"])
+        #expect(withApostrophe.level("burble's") == 40)
+        #expect(withApostrophe.level("it's") == 10)
+        #expect(withApostrophe.averageLogProbability("ya") == clean.averageLogProbability("ya"))
     }
 
     @Test(arguments: [("dud", "영"), ("tor", "색")])

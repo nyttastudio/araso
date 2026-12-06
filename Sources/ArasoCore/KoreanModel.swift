@@ -10,7 +10,7 @@ public struct KoreanModel: Sendable {
     }
 
     private let tiers: [Character: Double]
-    private let bigrams: [String: Int]
+    private let bigrams: [UInt32: Int]
     /// Words seen in Korean sentences (Data/korean_words.txt, Tatoeba): 나는, 무슨, 내가…
     private let words: Set<String>
 
@@ -55,7 +55,7 @@ public struct KoreanModel: Sendable {
                 }
             }
         }
-        var loadedBigrams: [String: Int] = [:]
+        var loadedBigrams: [UInt32: Int] = [:]
         if source != .tiers, let corpus = Self.corpusCounts() {
             let total = Double(corpus.syllables.values.reduce(0, +))
             let smoothing = 0.5, possible = 11172.0
@@ -189,17 +189,29 @@ public struct KoreanModel: Sendable {
         return Set(text.split(whereSeparator: \.isNewline).compactMap { $0.split(separator: "\t").first.map(String.init) })
     }()
 
-    private static func corpusCounts() -> (syllables: [Character: Int], bigrams: [String: Int])? {
+    @inline(__always)
+    private static func bigramKey(_ a: Character, _ b: Character) -> UInt32? {
+        guard a.unicodeScalars.count == 1, b.unicodeScalars.count == 1,
+              let u1 = a.unicodeScalars.first?.value, u1 <= 0xFFFF,
+              let u2 = b.unicodeScalars.first?.value, u2 <= 0xFFFF else { return nil }
+        return (u1 << 16) | u2
+    }
+
+    private static func corpusCounts() -> (syllables: [Character: Int], bigrams: [UInt32: Int])? {
         guard let url = Resources.koreanSyllables, let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
         var counts: [Character: Int] = [:]
-        var bigrams: [String: Int] = [:]
+        var bigrams: [UInt32: Int] = [:]
         for line in text.split(whereSeparator: \.isNewline) {
             let parts = line.split(separator: "\t")
             guard parts.count == 2, let n = Int(parts[1]) else { continue }
             if parts[0].count == 1, let s = parts[0].first {
                 counts[s] = n
             } else if parts[0].count == 2 {
-                bigrams[String(parts[0])] = n
+                let firstIdx = parts[0].startIndex
+                let secondIdx = parts[0].index(after: firstIdx)
+                if let key = bigramKey(parts[0][firstIdx], parts[0][secondIdx]) {
+                    bigrams[key] = n
+                }
             }
         }
         return (counts, bigrams)
@@ -239,9 +251,15 @@ public struct KoreanModel: Sendable {
 
     /// Whether `hangul` (2+ syllables) contains an adjacent syllable pair attested in Korean sentences.
     public func hasAttestedBigram(_ hangul: String) -> Bool {
-        let chars = Array(hangul)
-        guard chars.count >= 2 else { return false }
-        return (1..<chars.count).contains { bigrams[String([chars[$0 - 1], chars[$0]])] != nil }
+        var previous: UInt32?
+        for scalar in hangul.unicodeScalars {
+            guard scalar.value <= 0xFFFF else { previous = nil; continue }
+            if let prev = previous, bigrams[(prev << 16) | scalar.value] != nil {
+                return true
+            }
+            previous = scalar.value
+        }
+        return false
     }
 
     /// - Parameter partial: the token is still being typed, so a trailing lone
@@ -321,12 +339,12 @@ public struct KoreanModel: Sendable {
         if useBigrams, !bigrams.isEmpty, composition.strayJamo.isEmpty, syllables.count >= 2 {
             var attestedPairs = 0
             for i in 1..<syllables.count {
-                if bigrams[String([syllables[i - 1], syllables[i]])] != nil { attestedPairs += 1 }
+                if let key = Self.bigramKey(syllables[i - 1], syllables[i]), bigrams[key] != nil { attestedPairs += 1 }
             }
             if attestedPairs > 0 {
                 total += Double(attestedPairs) * 0.45
-                if (bigrams["^" + String(syllables[0])] ?? 0) >= 10 { total += 0.2 }
-                if !partial, (bigrams[String(syllables[syllables.count - 1]) + "$"] ?? 0) >= 10 { total += 0.2 }
+                if let startKey = Self.bigramKey("^", syllables[0]), (bigrams[startKey] ?? 0) >= 10 { total += 0.2 }
+                if !partial, let endKey = Self.bigramKey(syllables[syllables.count - 1], "$"), (bigrams[endKey] ?? 0) >= 10 { total += 0.2 }
             } else if !isVocabularyWord(composition.text), !isRareVocabularyWord(composition.text), !isKnownStem(composition.text) {
                 total -= 1.5
             }
@@ -341,6 +359,10 @@ extension HangulComposer.Result {
     /// pairs (`dr` → ㅇㄱ, `qt` → ㅂㅅ, `rs` → ㄱㄴ, `br` → ㅠㄱ) stay English.
     public var isChat: Bool {
         guard units.count >= 2 else { return false }
+        if KoreanLayout.current == .dubeolsik,
+           units == [.jamo("ㄱ"), .jamo("ㅅ")] || units == [.jamo("ㅈ"), .jamo("ㅅ")] {
+            return true
+        }
         var jamos: Set<Character> = []
         for unit in units {
             guard case .jamo(let j) = unit, KoreanModel.chatJamo.contains(j) else { return false }
@@ -349,7 +371,6 @@ extension HangulComposer.Result {
         if jamos.count == 1 { return true }
         guard KoreanLayout.current == .dubeolsik else { return false }
         return jamos.isSubset(of: ["ㅋ", "ㅎ"]) || jamos.isSubset(of: ["ㅠ", "ㅜ"])
-            || (units.count == 2 && jamos == ["ㄱ", "ㅅ"]) || (units.count == 2 && jamos == ["ㅈ", "ㅅ"])
     }
 
     /// Two or more loose consonants, or ㅜ/ㅠ: what chat abbreviates to (ㅁㅊ, ㅈㅅ, ㄹㅇ, ㅜㅜ).
