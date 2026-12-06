@@ -4,7 +4,7 @@ Input is ja_tokens.jsonl from tools/ja_romaji.swift (Tatoeba sentences, CC-BY 2.
 Uses the exact same 90/10 held-out split as tools/build_kana_model.py, so evaluation phrases
 in eval.tsv never contribute to the word list.
 
-usage: python3 build_japanese_words.py <araso-cli> <ja_tokens.jsonl> <japanese_words.txt> [min_count=10]
+usage: python3 build_japanese_words.py <araso-cli> <ja_tokens.jsonl> <japanese_words.txt> [min_count=5]
 Output: kana<TAB>count, clean kana words of 2+ kana, most frequent first.
 """
 import hashlib
@@ -29,7 +29,7 @@ def to_kana(cli: str, romaji: list[str]) -> list[tuple[str, int]]:
 
 def main():
     cli, tokens_path, out_path = sys.argv[1:4]
-    min_count = int(sys.argv[4]) if len(sys.argv) > 4 else 10
+    min_count = int(sys.argv[4]) if len(sys.argv) > 4 else 5
     romaji_counts = Counter()
     for line in open(tokens_path, encoding="utf-8"):
         d = json.loads(line)

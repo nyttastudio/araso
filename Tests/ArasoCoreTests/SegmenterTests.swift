@@ -15,7 +15,8 @@ import Testing
         #expect(JapaneseSegmenter.text(segments) == text)
     }
 
-    @Test(arguments: ["konnichiha", "wouldn", "mumbai", "hello", "brooklyn"])
+    @Test(arguments: ["konnichiha", "wouldn", "mumbai", "hello", "brooklyn",
+                      "douchebag", "attaboy", "carlotta", "janeway", "chemo"])
     func leavesOtherInputAlone(keys: String) {
         #expect(segmenter.segment(keys) == nil)
     }

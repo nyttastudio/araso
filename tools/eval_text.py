@@ -40,15 +40,17 @@ def prose(text: str) -> str:
 
 
 def tokens(text: str):
-    """(token, label, keys, previous) for each token of the prose."""
+    """(token, label, keys, previous, earlier) for each token of the prose."""
     out = []
     last_end = 0
     previous = ""
+    recent: list[str] = []
     for m in TOKEN.finditer(text):
         token, start, end = m.group(), m.start(), m.end()
         gap = text[last_end:start]
         if BOUNDARY.search(gap):
             previous = ""
+            recent.clear()
         last_end = end
         # a digit against the token (50k, 2-set, v0.3), or a dot joining it to another part
         # of a file or bundle name (README.en.md, com.apple.Safari)
@@ -66,8 +68,13 @@ def tokens(text: str):
             label, keys = "mixed", mm.group(1) + keys_for(mm.group(2))
         else:
             continue
-        out.append((token, label, keys, previous))
-        previous = "korean" if label == "mixed" else label
+        earlier = recent[0] if len(recent) == 3 and recent[0] == recent[1] and recent[0] != recent[2] else ""
+        out.append((token, label, keys, previous, earlier))
+        sentence_lang = "korean" if label == "mixed" else label
+        previous = sentence_lang
+        recent.append(sentence_lang)
+        if len(recent) > 3:
+            del recent[:-3]
     return out
 
 
@@ -89,17 +96,17 @@ def main():
     for path in files:
         rows += tokens(prose(open(path, encoding="utf-8").read()))
     # Korean that doesn't round-trip through the composer (ㅢ typed as ㅡㅣ does; a typo wouldn't) is left out.
-    hangul = compose(cli, sorted({k for _, label, k, _ in rows if label == "korean"}))
+    hangul = compose(cli, sorted({k for _, label, k, *_ in rows if label == "korean"}))
     rows = [r for r in rows if r[1] != "korean" or hangul.get(r[2]) == r[0]]
 
     cmd = [cli, "--decide"] + (["--japanese"] if japanese else [])
-    res = subprocess.run(cmd, input="".join(f"{k}\t{p}\n" for _, _, k, p in rows), capture_output=True, text=True, check=True)
+    res = subprocess.run(cmd, input="".join(f"{k}\t{p}\t{e}\n" for _, _, k, p, e in rows), capture_output=True, text=True, check=True)
     out = [line.split("\t") for line in res.stdout.splitlines()]
 
     total, right = Counter(), Counter()
     by_prev_total, by_prev_right = Counter(), Counter()
     wrong = defaultdict(list)
-    for (token, label, keys, previous), r in zip(rows, out):
+    for (token, label, keys, previous, _), r in zip(rows, out):
         got = r[3]
         ok = got == token
         total[label] += 1

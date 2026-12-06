@@ -1081,4 +1081,11 @@ import Testing
         type("tori")
         #expect(type("tori") == ["tori●", "새갸", "とり✦"])
     }
+
+    @Test func strayLetterAfterSingleKanaCommitsAsEnglish() {
+        for ch in "hello zig wos " where !session.handle(ch == " " ? .printable(" ") : .letter(ch), client: field) {
+            field.insertText(String(ch), replacing: nil)
+        }
+        #expect(field.text == "hello zig wos ")
+    }
 }

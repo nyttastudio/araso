@@ -282,6 +282,24 @@ let splitting = SplittingEngine(base: sharedEngine, english: sharedEngine.englis
         let converter = TextConverter(engine: splitting)
         #expect(converter.convert("dlrjs githubdp commitgkf rjdi").output == "이건 github에 commit할 거야")
     }
+
+    @Test(arguments: [
+        ("gitsms", Language.mixed, "git는"), ("ayesms", .mixed, "aye는"), ("rebeccark", .mixed, "rebecca가"),
+        ("pkgfh", .mixed, "pkg로"), ("Notionkara", .japanese, "Notionから"),
+        ("kitchenkara", .japanese, "kitchenから"), ("tokende", .japanese, "tokenで"), ("wonkara", .japanese, "wonから"),
+    ])
+    func splitsImprovedEnglishAndParticles(keys: String, language: Language, expected: String) {
+        let triSplitting = SplittingEngine(base: trilingual, english: trilingual.english, japanese: trilingual.segmenter)
+        let d = triSplitting.decide(keys, context: DecisionContext())
+        #expect(d.language == language && d.output == expected, "\(keys) → \(d.language) \(d.output) \(d.explanation)")
+    }
+
+    @Test(arguments: ["chandi", "mardi", "sandi", "Mardi", "Sandi", "Berk", "Chemo"])
+    func namesEndingInDiAndShortStemsStayWholeEnglish(keys: String) {
+        let triSplitting = SplittingEngine(base: trilingual, english: trilingual.english, japanese: trilingual.segmenter)
+        let d = triSplitting.decide(keys, context: DecisionContext())
+        #expect(d.language == .english, "\(keys) → \(d.output) \(d.explanation)")
+    }
 }
 
 @Suite struct AppPolicyTests {

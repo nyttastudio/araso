@@ -109,4 +109,16 @@ let trilingual = HeuristicEngine(english: sharedEngine.english, korean: sharedEn
     @Test func japaneseOffByDefault() {
         #expect(sharedEngine.decide("konnnichiha", context: DecisionContext()).language != .japanese)
     }
+
+    @Test(arguments: [("tereba", "てれば"), ("ninete", "にねて"), ("desoko", "でそこ"), ("tosuru", "とする"), ("takoto", "たこと")])
+    func threeKanaClausesSwitchAfterEnglish(keys: String, kana: String) {
+        let d = trilingual.decide(keys, context: DecisionContext(previousLanguage: .english))
+        #expect(d.language == .japanese && d.output == kana, "\(keys) → \(d.output) \(d.explanation)")
+    }
+
+    @Test(arguments: ["mitsuko", "takeda", "mizuki", "nsa", "iii", "hiragana", "katakana"])
+    func romanizedNamesInvalidInitialNAndScriptNamesStayEnglishAfterEnglish(keys: String) {
+        let d = trilingual.decide(keys, context: DecisionContext(previousLanguage: .english))
+        #expect(d.language == .english, "\(keys) → \(d.output) \(d.explanation)")
+    }
 }

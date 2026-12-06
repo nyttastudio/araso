@@ -93,6 +93,16 @@ extension InputSession {
     private func committedDecision() -> (language: Language, decision: Decision) {
         let d = decide(partial: false)
         guard let shown = enginePreview, shown != d.language else { return (d.language, d) }
+        // A Japanese preview whose finished reading has mid-word stray ASCII letters (`dork` → どrk)
+        // or a single kana plus stray consonant (`zig` → じg, `wos` → をs) isn't a finished Japanese
+        // phrase: follow `d`, while multi-kana phrases with a trailing pending letter (`わたしはg`,
+        // `今日はいい天気でs`, `うふぉs`) stay Japanese on Return.
+        if shown == .japanese, !RomajiComposer.compose(keys).isClean, segmenter?.segment(keys) == nil {
+            let partialKana = RomajiComposer.compose(keys, partial: true)
+            if partialKana.strayLetters > 0 || partialKana.kanaCount <= 1 {
+                return (d.language, d)
+            }
+        }
         // Japanese on screen, kana or kanji: Space converts it, unless the keys are an English
         // word. A short word reads as the start of a longer Japanese one while typed and as
         // English once it ends (zi showed 地 and zio じお, then went in as "zi", "zio"), and a
