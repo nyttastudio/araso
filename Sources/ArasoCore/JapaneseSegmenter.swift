@@ -30,6 +30,17 @@ public struct JapaneseSegmenter: Sendable {
     /// Case particles that may follow an English noun on their own: githubで, slackから.
     /// Not ね/よ/か/や/へ/って: names end in them far more often (jayne, rebecka, claudette).
     static let trailingParticles: Set<String> = ["で", "に", "を", "は", "が", "の", "と", "も", "から", "まで", "より"]
+    /// Grammatical endings of a Japanese span immediately preceding an embedded English word.
+    /// Bare `-い` is omitted (`minibar` → みにbar); 3+ kana `い`-adjectives (`あたらしい`, `はやい`,
+    /// `つかわない`) are accepted via `-しい`/`-ない` or `japanese.isKnownWord`.
+    private static let beforeEnglishEndings: [String] = [
+        "から", "まで", "より", "って", "しい", "ない", "は", "が", "を", "に", "で", "と", "も", "の", "へ", "や", "か", "お", "ご",
+    ]
+    /// Grammatical starts of a Japanese span immediately following an embedded English word.
+    private static let afterEnglishStarts: [String] = [
+        "から", "まで", "より", "って", "なら", "らし", "は", "が", "を", "に", "で", "と", "も", "の", "へ", "や", "か", "ね", "よ",
+        "だ", "し", "す", "さ", "せ",
+    ]
 
     private let cache = Cache()
     private let particleSplitter: ParticleSplitter
@@ -127,6 +138,15 @@ public struct JapaneseSegmenter: Sendable {
                         // A one-kana span must be a particle (googleで), not a leftover (would + ん).
                         guard composed.isClean, !composed.text.isEmpty,
                               composed.text.count >= 2 || Self.particles.contains(composed.text) else { continue }
+                        // Adjacent English words in unspaced Japanese join via particles/copula/suru,
+                        // so English compounds (`attaboy` → あったboy, `douchebag` → どうちぇbag,
+                        // `carlotta` → carlおった) aren't carved up.
+                        if q < positions.count - 1 {
+                            let validBefore = Self.beforeEnglishEndings.contains(where: composed.text.hasSuffix)
+                                || (composed.text.count >= 3 && composed.text.hasSuffix("い") && japanese.isKnownWord(composed.text))
+                            if !validBefore { continue }
+                        }
+                        if from > 0, !Self.afterEnglishStarts.contains(where: composed.text.hasPrefix) { continue }
                         // Each span scores as Japanese on its own (start/end markers included).
                         offer(q, min(3, kana + composed.text.count), used,
                               japanese.logProbability(kana: composed.text, partial: false),

@@ -9,13 +9,17 @@ import Testing
         ("kyouhagoogledekensaku", "きょうはgoogleでけんさく"),
         ("meetingwoshimashou", "meetingをしましょう"),
         ("serverniloginshita", "serverにloginした"),
+        ("servernaradaijoubu", "serverならだいじょうぶ"),
+        ("githubrashii", "githubらしい"),
+        ("atarashiiserver", "あたらしいserver"),
     ])
     func splitsEnglishOutOfJapanese(keys: String, text: String) throws {
         let segments = try #require(segmenter.segment(keys))
         #expect(JapaneseSegmenter.text(segments) == text)
     }
 
-    @Test(arguments: ["konnichiha", "wouldn", "mumbai", "hello", "brooklyn"])
+    @Test(arguments: ["konnichiha", "wouldn", "mumbai", "hello", "brooklyn",
+                      "douchebag", "attaboy", "carlotta", "janeway", "chemo", "minibar"])
     func leavesOtherInputAlone(keys: String) {
         #expect(segmenter.segment(keys) == nil)
     }

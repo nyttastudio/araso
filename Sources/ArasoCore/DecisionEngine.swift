@@ -232,33 +232,60 @@ public final class HeuristicEngine: DecisionEngine, @unchecked Sendable {
             // Short dictionary words collide with real Korean (go=해, so=내, do=애),
             // so they get a weaker boost and leave room for context to decide.
             var floor: Double = keys.count >= 4 ? -1.4 : (keys.count == 3 ? -2.0 : -2.6)
-            // to, so, go, do: everyday English just above a one-syllable Korean word (새, 내,
-            // 해, 애), so they stay English unless the previous word was Korean.
-            if keys.count == 2, english.isCommonWord(keys) { floor = koreanKnownFloor.short + 0.1 }
+            // to, so, go, do (SCOWL level 10): everyday English just above a one-syllable Korean word
+            // (새, 내, 해, 애), so they stay English unless the previous word was Korean (`eh` at level 20
+            // stays below 도/또).
+            if keys.count == 2, (english.level(keys) ?? 99) <= 10 { floor = koreanKnownFloor.short + 0.1 }
             if rareEnglish { floor -= rareWordFloorPenalty }
             e = max(e, floor)
         }
-        if keys.contains(where: { !$0.isLetter }) { e -= 3 } // "ra-men", "kan'i" aren't English
+        if !known, keys.contains(where: { !$0.isLetter }) { e -= 3 } // "ra-men", "kan'i" aren't English
 
+        let inKoreanContext = context.previousLanguage?.sentenceLanguage == .korean
+            || context.earlierLanguage?.sentenceLanguage == .korean || context.nudge == .korean
         var k = korean.score(keys: keys, partial: context.partial)
+        let shiftedSingleSyllable = !known && keys.count >= 3 && e < -2.8
+            && keys.first.map({ $0.isUppercase && DubeolsikLayout.isKoreanShiftKey($0) }) == true
+            && keys.dropFirst().allSatisfy(\.isLowercase)
+            && k.map({ $0.composition.strayJamo.isEmpty && $0.composition.syllables.count == 1
+                && korean.knowsSyllable($0.composition.syllables[0]) }) == true
         let knownKorean = k.map {
-            $0.composition.strayJamo.isEmpty && (korean.isKnownWord($0.composition.text)
-                || (!known && (korean.isVocabularyWord($0.composition.text) || korean.isRareVocabularyWord($0.composition.text)
-                    || korean.isKnownStem($0.composition.text))))
+            let text = $0.composition.text
+            guard $0.composition.strayJamo.isEmpty else { return false }
+            if korean.isKnownWord(text) || shiftedSingleSyllable { return true }
+            if $0.composition.syllables.count == 1, korean.isOneSyllableNoun(text),
+               inKoreanContext || (!known && keys.count >= 3) { return true }
+            return !known && (korean.isVocabularyWord(text) || korean.isKnownStem(text))
         } ?? false
+        let onlyRareKorean = !knownKorean && !known && k.map {
+            $0.composition.strayJamo.isEmpty && korean.isRareVocabularyWord($0.composition.text)
+        } == true
         // A Korean vocabulary word (count >= 10) colliding with a rare SCOWL 40-50 English word
-        // (claus=치면, ahem=모드, flan=리무, dirks=야간, thans=소문) gets a floor just below the
-        // rare English floor: standalone and after English stay English, while after Korean flips
-        // to Korean.
-        let vocabAgainstRareEnglish = !knownKorean && rareEnglish && k.map {
-            $0.composition.strayJamo.isEmpty && korean.isVocabularyWord($0.composition.text)
+        // (claus=치면, ahem=모드, flan=리무, dirks=야간, thans=소문), or a frequent Korean word
+        // (count >= 50) in Korean context colliding with a SCOWL 35+ word (gowns=해준), gets a floor
+        // that keeps standalone/after-English English while flipping after Korean.
+        let vocabAgainstRareEnglish = !knownKorean && k.map {
+            guard $0.composition.strayJamo.isEmpty else { return false }
+            let text = $0.composition.text
+            if korean.isVocabularyWord(text) {
+                if rareEnglish { return true }
+                return inKoreanContext && known && (english.level(keys) ?? 0) >= EnglishModel.extraLevel
+                    && korean.vocabularyCount(text) >= 50
+            }
+            // Inflected 2+ syllable Korean forms attested by sentence syllable bigrams win after Korean.
+            return inKoreanContext && rareEnglish && $0.composition.syllables.count >= 2 && korean.hasAttestedBigram(text)
         } == true
         if let score = k, knownKorean {
-            let floor = score.composition.syllables.count >= 2 ? koreanKnownFloor.long : koreanKnownFloor.short
+            let shortFloor = (!known && keys.count >= 3) ? -1.65 : koreanKnownFloor.short
+            let floor = score.composition.syllables.count >= 2 ? koreanKnownFloor.long : shortFloor
             k = KoreanModel.Score(averageLogProbability: max(score.averageLogProbability, floor), composition: score.composition)
+        } else if let score = k, onlyRareKorean {
+            // Words seen <10 times in subtitles (촉매=2) beat non-English keys (`chrao`) standalone,
+            // without overriding natural English names (`andi`→무야, `shan`→노무, `theo`→소대) after English.
+            k = KoreanModel.Score(averageLogProbability: max(score.averageLogProbability, -2.2), composition: score.composition)
         } else if let score = k, vocabAgainstRareEnglish {
             let floor = (score.composition.syllables.count >= 2 ? koreanKnownFloor.long : koreanKnownFloor.short)
-                - rareWordFloorPenalty - 0.1
+                - (rareEnglish ? rareWordFloorPenalty + 0.1 : 0.1)
             k = KoreanModel.Score(averageLogProbability: max(score.averageLogProbability, floor), composition: score.composition)
         }
         // A dictionary English word may already be complete, and so are chat jamo (ㅜㅜ): score
@@ -266,33 +293,41 @@ public final class HeuristicEngine: DecisionEngine, @unchecked Sendable {
         // ("to" stays to, not と; nn shows ㅜㅜ, not ん that Space turned into ㅜㅜ). So is a
         // doubled consonant with nothing after its っ (ff, ww): no Japanese word is only っ, so
         // it isn't one on its way (ff showed っf and went in as ff); って (tte) still is.
+        let inJapaneseContext = context.previousLanguage?.sentenceLanguage == .japanese
+            || context.earlierLanguage?.sentenceLanguage == .japanese || context.nudge == .japanese
         let chat = k?.composition.isChat == true
         // A capital is never romaji: Japanese IMEs type ⇧ letters as themselves (⇧O is O, not お).
+        // Outside Japanese conversion, a finished single ASCII letter (`o`, `e`, `u`, `n`) isn't a
+        // Japanese phrase; outside Japanese context, `yi`/`wu` and repeated-letter runs (`iii`, `ooo`)
+        // aren't either.
         let j: JapaneseModel.Score?
-        if let japanese, !keys.contains(where: \.isUppercase), JapaneseModel.canScoreKeys(keys) {
+        let romajiLower = LatinLayout.romajiKeys(keys).lowercased()
+        let skipJapanese = (!context.partial && keys.count == 1)
+            || (!inJapaneseContext && (romajiLower == "yi" || romajiLower == "wu" || Self.isAllSameLetter(keys)))
+        if let japanese, !skipJapanese, !keys.contains(where: \.isUppercase), JapaneseModel.canScoreKeys(keys) {
             if context.partial && !known && !chat {
                 let partialComposition = RomajiComposer.compose(keys, partial: true)
                 j = partialComposition.isOnlySokuon
                     ? japanese.score(keys: keys, partial: false)
                     : japanese.score(composition: partialComposition, keyCount: keys.count, partial: true)
             } else {
-                j = japanese.score(keys: keys, partial: false)
+                let scored = japanese.score(keys: keys, partial: false)
+                j = scored?.composition.isOnlySokuon == true ? nil : scored
             }
         } else {
             j = nil
         }
         // English words inside a Japanese phrase (googlede…) score as segmented Japanese,
-        // not as kana with stray letters.
+        // not as kana with stray letters. Only 3+ kana spans count here (`githubで` is handled by
+        // `SplittingEngine`, so `chemo` doesn't become `cheも`).
         var segmented: (segments: [JapaneseSegmenter.Segment], score: Double)?
-        if let j, j.composition.strayLetters > 0, let segmenter {
-            segmented = segmenter.scoredSegments(keys)
+        if let j, j.composition.strayLetters > 0, let segmenter, let candidate = segmenter.scoredSegments(keys),
+           Self.segmentedKanaCount(candidate.segments) >= 3 {
+            segmented = candidate
         }
         let japaneseScore = j.map { j in
             max(j.averageLogProbability, (segmented?.score).map { $0 / Double(keys.count) } ?? -.infinity)
         }
-
-        let inJapaneseContext = context.previousLanguage?.sentenceLanguage == .japanese
-            || context.earlierLanguage?.sentenceLanguage == .japanese || context.nudge == .japanese
         // A Japanese kana word (2+ kana, 3+ keys) in Japanese context gets a floor matching
         // English/Korean:
         // - against unknown or rare English (SCOWL > extraLevel: mono, tara, nan, ike, mae, hon):
@@ -335,10 +370,10 @@ public final class HeuristicEngine: DecisionEngine, @unchecked Sendable {
         }
         if let previous = context.previousLanguage?.sentenceLanguage, let i = scores.firstIndex(where: { $0.0 == previous }) {
             var bias = previous == .japanese ? japaneseContextBias : contextBias
-            // A rare English word (ths, dork, aha: SCOWL above `extraLevel`) doesn't hold the pull
-            // against a Korean word on the same keys (손, 애가, 몸), nor pull away from Korean
+            // A rare English word (ths, dork, aha, dorian: SCOWL above `extraLevel`) doesn't hold the
+            // pull against a Korean or Japanese word on the same keys, nor pull away from Korean
             // against a Korean vocabulary word (치면, 모드, 리무, 야간).
-            let knownEnglish = known && ((!knownKorean && !vocabAgainstRareEnglish) || !rareEnglish)
+            let knownEnglish = known && ((!knownKorean && !vocabAgainstRareEnglish && !knownJapaneseWord) || !rareEnglish)
             // Judged on the finished reading while typing too: the preview must show what Space commits,
             // a kana score without the end of the phrase runs higher (ふっりれき passed as one), and a
             // last n is pending while typing, so the partial reading of すみません isn't clean.
@@ -348,7 +383,18 @@ public final class HeuristicEngine: DecisionEngine, @unchecked Sendable {
             } else if !known, let j, j.composition.strayLetters == 0 {
                 let finished = context.partial ? japanese?.score(keys: keys, partial: false) : j
                 knownJapanese = finished.map {
-                    $0.composition.isClean && $0.composition.kanaCount >= japanesePhrase.kana && $0.averageLogProbability >= japanesePhrase.score
+                    guard $0.composition.isClean else { return false }
+                    if $0.composition.kanaCount >= japanesePhrase.kana,
+                       $0.averageLogProbability >= (keys.count >= 6 ? -3.85 : japanesePhrase.score) {
+                        return true
+                    }
+                    // 3-kana clauses of 6+ keys (`とする`, `たこと`, `てれば`, `にねて`, `でそこ`) after English,
+                    // without turning 3-kana proper names (`mitsuko`, `takeda`, `mizuki`) into kana.
+                    guard keys.count >= 6, $0.composition.kanaCount == 3 else { return false }
+                    if $0.averageLogProbability >= -2.15 { return true }
+                    return $0.averageLogProbability >= -2.75
+                        && ($0.composition.text.hasSuffix("て") || $0.composition.text.hasSuffix("で")
+                            || $0.composition.text.hasSuffix("ば") || $0.composition.text.hasPrefix("で"))
                 } ?? false
             } else {
                 knownJapanese = false
@@ -379,10 +425,39 @@ public final class HeuristicEngine: DecisionEngine, @unchecked Sendable {
 
         // A dictionary English word only becomes kana on a clear win, unless we're already
         // in Japanese text or the user corrected it to Japanese once (where "same", "sake", "kite" are Japanese words).
-        if known, scores[0].0 == .japanese, !inJapaneseContext,
-           let englishIndex = scores.firstIndex(where: { $0.0 == .english }),
-           scores[0].1 - scores[englishIndex].1 < englishWordProtection {
-            scores.swapAt(0, englishIndex)
+        // Core SCOWL 10 English (`you` vs よう) stays English even in Japanese context unless Japanese
+        // leads clearly; outside Japanese context, any known English word or short non-phrase romaji
+        // after English/Korean (`mitsuko`, `takeda`, `ganga`, `hari`) requires a clear Japanese win.
+        let coreEnglishInJapanese = inJapaneseContext && known && (english.level(keys) ?? 99) <= 10 && k?.composition.strayJamo.isEmpty != true
+        let shortRomajiInOtherLanguage: Double? = {
+            guard !inJapaneseContext, let prev = context.previousLanguage?.sentenceLanguage, prev != .japanese,
+                  let j else { return nil }
+            let finished = (context.partial && !j.composition.pending.isEmpty)
+                ? RomajiComposer.compose(keys, partial: false)
+                : j.composition
+            guard finished.isClean, finished.kanaCount <= 3 else { return nil }
+            // Common Japanese words (`とり`, count >= 135) and high-scoring/conjugated 3-kana clauses
+            // (`とする`, `たこと`, `てれば`, `でそこ`) switch freely; unlisted proper names (`mitsuko`,
+            // `takeda`, `mizuki`, `ganga`, `hari`) stay English unless Japanese leads clearly.
+            if japanese?.isCommonWord(finished.text) == true { return nil }
+            if keys.count >= 6, finished.kanaCount == 3 {
+                let raw = (context.partial ? japanese?.score(keys: keys, partial: false) : j)?.averageLogProbability ?? -.infinity
+                if raw >= -2.15 || finished.text.hasSuffix("て") || finished.text.hasSuffix("で")
+                    || finished.text.hasSuffix("ば") || finished.text.hasPrefix("で") {
+                    return nil
+                }
+            }
+            return prev == .english ? 1.0 : 0.25
+        }()
+        if scores[0].0 == .japanese, let englishIndex = scores.firstIndex(where: { $0.0 == .english }) {
+            let gap = scores[0].1 - scores[englishIndex].1
+            if coreEnglishInJapanese, gap < 0.6 {
+                scores.swapAt(0, englishIndex)
+            } else if known, !inJapaneseContext, gap < englishWordProtection {
+                scores.swapAt(0, englishIndex)
+            } else if let required = shortRomajiInOtherLanguage, gap < required {
+                scores.swapAt(0, englishIndex)
+            }
         }
 
         let (language, best) = scores[0]
@@ -399,6 +474,18 @@ public final class HeuristicEngine: DecisionEngine, @unchecked Sendable {
         return Decision(language: language, confidence: confidence, output: output,
                         explanation: detail + (known ? " (dict)" : "") + String(format: " margin=%+.2f", margin),
                         runnerUp: runnerUp?.0)
+    }
+
+    private static func isAllSameLetter(_ keys: String) -> Bool {
+        guard keys.count >= 3, let first = keys.lowercased().first else { return false }
+        return keys.lowercased().allSatisfy { $0 == first }
+    }
+
+    private static func segmentedKanaCount(_ segments: [JapaneseSegmenter.Segment]) -> Int {
+        segments.reduce(0) { sum, seg in
+            if case .japanese(_, let kana) = seg { return sum + kana.count }
+            return sum
+        }
     }
 }
 

@@ -15,16 +15,22 @@ from pathlib import Path
 final, out_path = Path(sys.argv[1]), sys.argv[2]
 max_level = int(sys.argv[3]) if len(sys.argv) > 3 else 60
 WORD = re.compile(r"^[A-Za-z][a-z']*$")
+LIST_NAME = re.compile(
+    r"^(english|american|british|canadian|australian)?(_variant_[12])?-(words|contractions|upper|proper-names)\.(\d+)$"
+)
 level: dict[str, int] = {}
 for path in final.iterdir():
-    m = re.match(r"^(english|american)-(words|contractions|upper|proper-names)\.(\d+)$", path.name)
-    if not m or int(m.group(3)) > max_level:
+    m = LIST_NAME.match(path.name)
+    if not m or int(m.group(4)) > max_level:
         continue
+    is_core = m.group(1) in ("english", "american") and m.group(2) is None
     for line in path.read_text(encoding="latin-1").splitlines():
         w = line.strip()
         if WORD.match(w):
-            w = w.lower()
-            level[w] = min(level.get(w, 99), int(m.group(3)))
+            wl = w.lower()
+            if not is_core and len(wl.replace("'", "")) < 5:
+                continue
+            level[wl] = min(level.get(wl, 99), int(m.group(4)))
 with open(out_path, "w", encoding="utf-8") as out:
     for w, lv in sorted(level.items(), key=lambda kv: (kv[1], kv[0])):
         out.write(f"{w}\t{lv}\n")

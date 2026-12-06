@@ -683,13 +683,13 @@ in as typed, in English with half-width symbols, until the next space (`https://
 
 **4. Heuristic**
 
-- English: character trigrams, and a floor for words in the SCOWL list, by how common they are. A
+- English: character 3- and 4-grams, and a floor for words in the SCOWL list, by how common they are. A
   word with a capital after its first letter (`wOrk`) isn't how anyone types English, so it gets no
   floor and competes with `쟤가` on scores.
-- Korean: 2-set syllable frequencies, and a floor for words seen in Korean text. Developer and
+- Korean: 2-set syllable frequencies and syllable bigrams, and a floor for words seen in Korean text. Developer and
   product words the subtitle corpus (2018) lacks (깃허브, 리액트, 노션, 도커: about 220) come from a
   list in the app and get the same floor.
-- Japanese: romaji → kana trigrams, with English words inside the phrase split out
+- Japanese: romaji → kana trigrams and a Japanese word-list floor, with English words inside the phrase split out at grammatical boundaries
 - The nudge is weaker when the keys are a word of another language and not of the previous one
   (`내가` after English, or clean kana of four or more: `inumanisentaku`), which is someone switching
   language. A rare English word (`ths`, `dork`) doesn't hold it against a Korean word on the same
@@ -712,11 +712,11 @@ private to macOS, so where it can't be loaded the app's own
 never used to build the models (`tools/prepare.sh`). Held out from the models (letter statistics,
 word lists), not from the decision rules, whose thresholds were set looking at these numbers. For
 text the rules were not set on, the prose evaluation on this repository's Korean documents
-(`tools/eval_text.py`, about 6,600 tokens) gives 99.44% (English + particle 96.35%):
+(`tools/eval_text.py`, about 8,000 tokens) gives 99.75% (English + particle 99.58%):
 
 | | Japanese off (en/ko) | Japanese on (en/ko/ja) |
 | --- | --- | --- |
-| Accuracy | 99.80% | 99.62% |
+| Accuracy | 99.90% | 99.88% |
 
 With Japanese on, an app that turns it off in its own settings is decided as in the left column (en/ko).
 
@@ -739,11 +739,11 @@ most frequent English and Korean words are also scored after each kind of word
 
 | | after nothing | after the same language | after the other | after Japanese |
 | --- | --- | --- | --- | --- |
-| Korean words | 9 / 31 | 2 / 9 | 10 / 54 | 9 / 33 |
-| English words | 2 / 48 | 0 / 24 | 8 / 73 | 5 / 142 |
+| Korean words | 5 / 21 | 0 / 4 | 7 / 35 | 6 / 25 |
+| English words | 3 / 40 | 0 / 17 | 9 / 57 | 6 / 149 |
 
 Before the SCOWL and Korean word lists and the switch-aware nudge, that was 94 / 785 in all; now
-it is 45 / 414 (the misses for English after Japanese include overlapping words typed far more
+it is 36 / 348 (the misses for English after Japanese include overlapping words typed far more
 often as Japanese there, such as `wake`/わけ, `mama`/まま, `san`/さん and `sore`/それ). These lists were used while tuning those rules, so they're a guide, not a
 held-out score. Many remaining misses are genuinely ambiguous keys: `so`/내, `go`/해, `did`/양.
 
@@ -804,7 +804,7 @@ or copied into it in `Contents/Resources/ThirdPartyNotices.txt`, collected by
 - Tatoeba sentences (kana and written-Japanese models, Japanese word counts, Korean syllable and word counts;
   evaluation): CC-BY 2.0 FR, https://tatoeba.org.
 - English words, how common they are, and acronyms: [SCOWL](http://wordlist.aspell.net) (permissive,
-  notice in the app). macOS's `/usr/share/dict/words` trains the letter trigrams at runtime.
+  notice in the app). macOS's `/usr/share/dict/words` trains the letter 3- and 4-grams at runtime.
 - English/Korean frequency lists:
   [hermitdave/FrequencyWords](https://github.com/hermitdave/FrequencyWords), CC-BY-SA 4.0. Used
   for evaluation; the full Korean list (words seen at least twice) also ships as

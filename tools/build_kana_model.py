@@ -41,12 +41,24 @@ def main():
             continue  # English inside Japanese: phrase segmentation's job, not this model's
         (eval_sentences if held_out(d["text"]) else train_sentences).append(d["tokens"])
 
-    # Trigram counts over whole sentences in kana.
-    kana = to_kana(cli, [typed([t["romaji"] for t in s]) for s in train_sentences])
+    # Trigram counts over whole train sentences plus longer (8+ romaji keys) train clause spans,
+    # so 3+ kana clause starts (`でそこ`, `にねて`, `がおおけれ`) are attested without inflating
+    # 1–2 kana words (`ん`, `ほん`, `たい`, `よう`).
+    span_rng = random.Random(7)
+    train_romaji = [typed([t["romaji"] for t in s]) for s in train_sentences]
+    for idx, s in enumerate(train_sentences):
+        if idx % 3 == 0 and len(s) >= 3:
+            length = min(len(s), span_rng.choice([3, 4, 5]))
+            start = span_rng.randrange(len(s) - length + 1)
+            span = s[start:start + length]
+            r = typed([t["romaji"] for t in span])
+            if not ends_mid_sokuon(span) and len(r) >= 8:
+                train_romaji.append(r)
+    kana = to_kana(cli, train_romaji)
     counts = Counter()
     dropped = 0
     for k, stray in kana:
-        if stray:
+        if stray or not k:
             dropped += 1
             continue
         seq = ["^", "^", *k, "$"]

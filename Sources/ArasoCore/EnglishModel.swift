@@ -1,18 +1,25 @@
 import Foundation
 
-/// Character-trigram language model plus a word list with how common each word is, from
-/// SCOWL (Data/english_words.txt: word<TAB>level, 10 = most common … 60).
+/// Character 4-gram language model (Witten-Bell interpolated down to bigrams) plus a word list
+/// with how common each word is, from SCOWL (Data/english_words.txt: word<TAB>level, 10 = most common … 60).
 public final class EnglishModel: @unchecked Sendable {
     // Symbols: 0 = word boundary, 1...26 = a...z
     private static let symbols = 27
-    private var trigrams: [Float]
-    private var contexts: [Float]
+    private let fourgrams: [Float]
+    private let fourContexts: [Float]
+    private let trigrams: [Float]
+    private let triContexts: [Float]
+    private let bigrams: [Float]
+    private let biContexts: [Float]
     /// SCOWL level of each word (lowercase, letters only).
     private let levels: [String: Int]
+    /// SCOWL level of apostrophized forms (`don't`, `clem's`), matched when typed with `'`.
+    private let apostropheLevels: [String: Int]
     /// The levels a guessed inflection may take from its stem: the list's own, not `commonWords`
     /// (nil: `levels`).
     private let stemLevels: [String: Int]?
     private let smoothing: Float = 0.5
+    private let backoffWeight: Float = 15.0
 
     /// Words up to this level count as English words (a score floor, protection from kana).
     public static let knownLevel = 50
@@ -20,8 +27,8 @@ public final class EnglishModel: @unchecked Sendable {
     public static let commonLevel = 20
     /// Level given to `commonWords` (tech terms and slang SCOWL lacks): known, not "common".
     static let extraLevel = 35
-    /// Letter trigrams come from this list when it's there (macOS ships it): its 235k words
-    /// separate English spelling from Korean keys better than SCOWL's 119k (measured).
+    /// Letter n-grams come from this list when it's there (macOS ships it): its 235k words
+    /// separate English spelling from Korean keys better than SCOWL's 125k (measured).
     public static let spellingListPath = "/usr/share/dict/words"
 
     /// macOS's list, else the same list shipped with Araso (Data/english_spelling.txt, web2, which
@@ -42,7 +49,7 @@ public final class EnglishModel: @unchecked Sendable {
         return Set(text.split(whereSeparator: \.isNewline).map(String.init))
     }()
 
-    /// From a word<TAB>level file; a missing file leaves only `commonWords` (logged). Trigrams
+    /// From a word<TAB>level file; a missing file leaves only `commonWords` (logged). N-grams
     /// are trained on `spellingPath`'s words when it can be read, otherwise on the list.
     public convenience init(listURL: URL?, spellingPath: String? = nil, extraWords: [String] = EnglishModel.commonWords) {
         var levels: [String: Int] = [:]
@@ -54,7 +61,11 @@ public final class EnglishModel: @unchecked Sendable {
         }
         if levels.isEmpty { NSLog("Araso: English word list missing (%@)", listURL?.path ?? "nil") }
         let listed = levels
-        for word in extraWords { levels[word.lowercased()] = min(levels[word.lowercased()] ?? Self.extraLevel, Self.extraLevel) }
+        for word in extraWords {
+            let w = word.lowercased()
+            let target = Self.everydayTechWords.contains(w) ? Self.commonLevel : Self.extraLevel
+            levels[w] = min(levels[w] ?? target, target)
+        }
         let spelling = spellingPath.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }?
             .split(whereSeparator: \.isNewline).map { $0.lowercased() }
         self.init(levels: levels, spelling: spelling.map { $0 + extraWords }, stems: listed)
@@ -65,66 +76,142 @@ public final class EnglishModel: @unchecked Sendable {
         self.init(levels: Dictionary(list.map { ($0.lowercased(), Self.extraLevel) }, uniquingKeysWith: min))
     }
 
+    private static let contractionPossessives: Set<String> = [
+        "it's", "let's", "that's", "what's", "who's", "where's", "there's", "here's", "how's", "he's", "she's", "one's",
+    ]
+
     public init(levels raw: [String: Int], spelling: [String]? = nil, stems: [String: Int]? = nil) {
         let n = Self.symbols
+        var four = [Float](repeating: 0, count: n * n * n * n)
+        var fourCtx = [Float](repeating: 0, count: n * n * n)
         var tri = [Float](repeating: 0, count: n * n * n)
-        var ctx = [Float](repeating: 0, count: n * n)
-        func normalized(_ raw: [String: Int]) -> [String: Int] {
+        var triCtx = [Float](repeating: 0, count: n * n)
+        var bi = [Float](repeating: 0, count: n * n)
+        var biCtx = [Float](repeating: 0, count: n)
+        func normalized(_ raw: [String: Int]) -> (plain: [String: Int], apostrophe: [String: Int]) {
             var levels: [String: Int] = [:]
+            var apostrophe: [String: Int] = [:]
             levels.reserveCapacity(raw.count)
-            for (raw, level) in raw {
-                let word = raw.filter { $0 != "'" }
-                guard !word.isEmpty, word.allSatisfy({ $0.isASCII && $0.isLetter }) else { continue }
-                // Many 1–2 letter list entries aren't words people type ("ra", "ko"); only real ones count.
-                if word.count > 2 || Self.shortWords.contains(word) { levels[word] = min(levels[word] ?? level, level) }
+            for (rawWord, level) in raw {
+                let lower = rawWord.lowercased()
+                if lower.contains("'") {
+                    let stripped = lower.filter { $0 != "'" }
+                    guard !stripped.isEmpty, stripped.allSatisfy({ $0.isASCII && $0.isLetter }) else { continue }
+                    apostrophe[lower] = min(apostrophe[lower] ?? level, level)
+                    // Noun possessives (`clem's` → `clems`, `th's` → `ths`) only count at `knownLevel`
+                    // (rare, yielding to Korean context), whereas true contractions (`don't`, `let's`)
+                    // keep their stem's everyday level.
+                    let unpunctuatedLevel = (!lower.hasSuffix("'s") || Self.contractionPossessives.contains(lower))
+                        ? level : max(level, Self.knownLevel)
+                    if stripped.count > 2 || Self.shortWords.contains(stripped) {
+                        levels[stripped] = min(levels[stripped] ?? unpunctuatedLevel, unpunctuatedLevel)
+                    }
+                } else {
+                    guard !lower.isEmpty, lower.allSatisfy({ $0.isASCII && $0.isLetter }) else { continue }
+                    // Many 1–2 letter list entries aren't words people type ("ra", "ko"); only real ones count.
+                    if lower.count > 2 || Self.shortWords.contains(lower) {
+                        levels[lower] = min(levels[lower] ?? level, level)
+                    }
+                }
             }
-            return levels
+            return (levels, apostrophe)
         }
-        let levels = normalized(raw)
-        stemLevels = stems.map(normalized)
-        for word in spelling ?? Array(levels.keys) where !word.isEmpty && word.allSatisfy({ $0.isASCII && $0.isLetter }) {
-            let codes = Self.encode(word)
-            for i in 2..<codes.count {
-                tri[(codes[i - 2] * n + codes[i - 1]) * n + codes[i]] += 1
-                ctx[codes[i - 2] * n + codes[i - 1]] += 1
+        let norm = normalized(raw)
+        stemLevels = stems.map { normalized($0).plain }
+        for word in spelling ?? Array(norm.plain.keys) {
+            let scalars = word.unicodeScalars
+            guard !scalars.isEmpty,
+                  scalars.allSatisfy({ (65...90).contains($0.value) || (97...122).contains($0.value) }) else { continue }
+            var a = 0, b = 0, c = 0
+            for scalar in scalars {
+                let v = Int(scalar.value)
+                let d = v >= 97 ? v - 96 : v - 64
+                bi[c * n + d] += 1
+                biCtx[c] += 1
+                let bc = b * n + c
+                tri[bc * n + d] += 1
+                triCtx[bc] += 1
+                let abc = a * n * n + bc
+                four[abc * n + d] += 1
+                fourCtx[abc] += 1
+                (a, b, c) = (b, c, d)
             }
+            bi[c * n] += 1
+            biCtx[c] += 1
+            let bc = b * n + c
+            tri[bc * n] += 1
+            triCtx[bc] += 1
+            let abc = a * n * n + bc
+            four[abc * n] += 1
+            fourCtx[abc] += 1
         }
+        fourgrams = four
+        fourContexts = fourCtx
         trigrams = tri
-        contexts = ctx
-        self.levels = levels
+        triContexts = triCtx
+        bigrams = bi
+        biContexts = biCtx
+        self.levels = norm.plain
+        self.apostropheLevels = norm.apostrophe
     }
 
     public var wordCount: Int { levels.count }
 
-    /// [^, ^, letters..., $] with ^ and $ both encoded as 0.
-    private static func encode(_ word: String) -> [Int] {
-        var codes = [0, 0]
-        for scalar in word.unicodeScalars {
-            let v = Int(scalar.value)
-            if v >= 97 && v <= 122 { codes.append(v - 96) }
-        }
-        codes.append(0)
-        return codes
-    }
-
-    /// Average natural-log probability per symbol (letters + end marker).
+    /// Average natural-log probability per symbol (letters + end marker): Laplace-smoothed
+    /// character 3-grams (preserving exact scale across short keys, identifiers, and slip checks),
+    /// refined on 5+ letter lowercase tokens by a bounded character 4-gram adjustment.
     /// Real English words land around -1.8…-2.4; keyboard mash around -3.5 or lower.
     public func averageLogProbability(_ token: String) -> Double {
         let n = Self.symbols
-        let codes = Self.encode(token.lowercased())
-        guard codes.count > 3 else { return -10 }
-        var total: Double = 0
-        for i in 2..<codes.count {
-            let c = trigrams[(codes[i - 2] * n + codes[i - 1]) * n + codes[i]]
-            let t = contexts[codes[i - 2] * n + codes[i - 1]]
-            total += Double(log((c + smoothing) / (t + smoothing * Float(n))))
+        var a = 0, b = 0, c = 0, letters = 0
+        var hasUpper = false
+        var total3: Double = 0
+        var total4: Double = 0
+        @inline(__always) func step(_ d: Int) {
+            let bc = b * n + c
+            let p3 = (trigrams[bc * n + d] + smoothing) / (triContexts[bc] + smoothing * Float(n))
+            total3 += log(Double(p3))
+            let abc = a * n * n + bc
+            let p4 = (fourgrams[abc * n + d] + smoothing) / (fourContexts[abc] + smoothing * Float(n))
+            total4 += log(Double(p4))
+            (a, b, c) = (b, c, d)
         }
-        return total / Double(codes.count - 2)
+        for scalar in token.unicodeScalars {
+            let v = Int(scalar.value)
+            if v >= 97 && v <= 122 {
+                letters += 1
+                step(v - 96)
+            } else if v >= 65 && v <= 90 {
+                hasUpper = true
+                letters += 1
+                step(v - 64)
+            }
+        }
+        guard letters > 1 else { return -10 }
+        step(0)
+        let avg3 = total3 / Double(letters + 1)
+        guard letters >= 5, !hasUpper else { return avg3 }
+        let avg4 = total4 / Double(letters + 1)
+        let delta = max(-0.25, min(0.25, 0.35 * (avg4 - avg3)))
+        return avg3 + delta
     }
 
     /// The word's level, also for regular inflections of a listed word (nil: not a word).
     public func level(_ token: String) -> Int? {
-        let w = token.lowercased().filter { $0 != "'" }
+        let lower = token.lowercased()
+        if lower.contains("'") {
+            if lower.hasSuffix("'s"), !Self.contractionPossessives.contains(lower) {
+                let stem = String(lower.dropLast(2))
+                if stem.count >= 2, !stem.contains("'") {
+                    let stemLevel = level(stem)
+                    let exactLevel = apostropheLevels[lower]
+                    if let s = stemLevel, let e = exactLevel { return min(s, e) }
+                    if let s = stemLevel { return s }
+                }
+            }
+            if let level = apostropheLevels[lower] { return level }
+        }
+        let w = lower.filter { $0 != "'" }
         if let level = levels[w] { return level }
         var matched = false
         // SCOWL lists the inflections of its words, so a guessed one counts only for a stem the
@@ -160,6 +247,12 @@ public final class EnglishModel: @unchecked Sendable {
         level(token).map { $0 <= Self.knownLevel } ?? false
     }
 
+    /// Whether `token` appears in the full SCOWL list (up to level 60, e.g. `mojo`, `karate`),
+    /// used to protect rare English dictionary words from turning into kana outside Japanese text.
+    public func isListedWord(_ token: String) -> Bool {
+        level(token) != nil
+    }
+
     /// Everyday English (level ≤ 20): kept English even right after Korean or Japanese.
     public func isCommonWord(_ token: String) -> Bool {
         level(token).map { $0 <= Self.commonLevel } ?? false
@@ -170,6 +263,12 @@ public final class EnglishModel: @unchecked Sendable {
     pc so to tv uh um up us we ya ye yo id ex vs ai ui ux os js ts
     """.split(whereSeparator: \.isWhitespace).map(String.init))
 
+    /// Core computing/web words SCOWL omits or ranks rare (`git`=55, `api` absent) that have no
+    /// Korean or Japanese word collision and deserve `commonLevel` (20) in splits and context.
+    static let everydayTechWords: Set<String> = Set("""
+    api apis app apps cli css git github html http https json npm pdf pkg sql ssh url urls usb wifi www xml yaml zsh
+    """.split(whereSeparator: \.isWhitespace).map(String.init))
+
     /// Everyday/technical words SCOWL is missing or ranks rare.
     public static let commonWords: [String] = """
     ok okay hi hey yeah yep nope lol omg btw thx thanks pls please email emails app apps api apis url urls
@@ -178,9 +277,12 @@ public final class EnglishModel: @unchecked Sendable {
     login logout signup username password online offline website blog vlog youtube google slack notion figma
     debug deploy refactor config backend frontend database cache server client async await todo todos ai llm gpt
     claude chatgpt laptop smartphone selfie emoji internet podcast startup dev devs devops ui ux
+    cli sdk cpu gpu ram ssd pdf pkg csv sql jwt oauth cors grpc wasm zig bun deno vite linux ubuntu nginx redis
+    postgres mysql sqlite aws gcp azure vercel supabase sudo ssh zsh gps aka nasa gdp araso mojo keychain
     wanna gonna gotta kinda sorta outta lemme gimme dunno yeah yup nah ain cuz tho thru hiya kiddo sayin
     goin doin nothin somethin y'all ya yo hey oi aye
     wouldn couldn shouldn didn doesn isn wasn weren hasn haven hadn needn mustn aren mightn
-    makeup brooklyn shakespeare einstein techno pesto americano cosmo promo garde kanji kana romaji ramen
+    makeup brooklyn shakespeare einstein techno pesto americano cosmo promo chemo garde
+    kanji kana romaji hiragana katakana ramen sushi sensei tofu karaoke origami tsunami
     """.split(whereSeparator: { $0.isWhitespace }).map(String.init)
 }

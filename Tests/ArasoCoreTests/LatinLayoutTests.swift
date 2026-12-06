@@ -78,6 +78,13 @@ import Testing
             let keys = String("kyouha".map(LatinLayout.colemak.seat(of:))) // the keys Colemak's kyouha is on
             #expect(keys == "no;iha")
             #expect(RomajiComposer.compose(keys).text == "きょうは")
+            // `yi` on QWERTY is `ju` (`じゅ`) on Colemak romaji (scored as Japanese, not skipped),
+            // while `ol` is Colemak's `yi` (skipped outside Japanese context).
+            #expect(LatinLayout.romajiKeys("yi") == "ju")
+            #expect(trilingual.decide("yi", context: DecisionContext()).runnerUp == .japanese)
+            #expect(LatinLayout.romajiKeys("ol") == "yi")
+            let ol = trilingual.decide("ol", context: DecisionContext())
+            #expect(ol.language != .japanese && ol.runnerUp != .japanese)
         }
         #expect(!LatinLayout.qwerty.isLetterSeat(";"))
     }

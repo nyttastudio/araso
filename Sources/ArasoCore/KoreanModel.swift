@@ -10,6 +10,7 @@ public struct KoreanModel: Sendable {
     }
 
     private let tiers: [Character: Double]
+    private let bigrams: [UInt32: Int]
     /// Words seen in Korean sentences (Data/korean_words.txt, Tatoeba): 나는, 무슨, 내가…
     private let words: Set<String>
 
@@ -17,6 +18,8 @@ public struct KoreanModel: Sendable {
     static let tier2LogP = -6.5
     static let tier3LogP = -8.0
     static let unknownSyllableLogP = -11.0
+    /// Syllables unseen across tiers, Tatoeba, and the full subtitle vocabulary (컇, 햣, 묟, 묨).
+    static let unattestedSyllableLogP = -14.5
     static let strayJamoLogP = -13.0
     /// Typing the first consonant of the next syllable is normal mid-word.
     static let pendingConsonantLogP = -3.5
@@ -52,15 +55,18 @@ public struct KoreanModel: Sendable {
                 }
             }
         }
-        if source != .tiers, let counts = Self.corpusCounts() {
-            let total = Double(counts.values.reduce(0, +))
+        var loadedBigrams: [UInt32: Int] = [:]
+        if source != .tiers, let corpus = Self.corpusCounts() {
+            let total = Double(corpus.syllables.values.reduce(0, +))
             let smoothing = 0.5, possible = 11172.0
-            for (s, n) in counts {
+            for (s, n) in corpus.syllables {
                 let logP = log((Double(n) + smoothing) / (total + smoothing * possible))
                 map[s] = Swift.max(map[s] ?? -.infinity, logP)
             }
+            loadedBigrams = corpus.bigrams
         }
         tiers = map
+        bigrams = loadedBigrams
         words = Self.corpusWords
     }
 
@@ -112,6 +118,11 @@ public struct KoreanModel: Sendable {
     /// count words with their particles, so a bare noun can be missing from both.
     public func isKnownStem(_ hangul: String) -> Bool { Self.stems.contains(hangul) }
 
+    /// A one-syllable noun attested across at least 5 distinct agreeing case particles in the
+    /// lists (색, 애, 놈, 군, 샘, 캠, 딘, 션, 앤, 잭), plus common document/UI monosyllabic nouns
+    /// (행, 열, 칸, 탭, 앱, 웹, 값, 항, 절, 영).
+    public func isOneSyllableNoun(_ hangul: String) -> Bool { Self.oneSyllableNouns.contains(hangul) }
+
     /// Where `korean_vocabulary.txt` stops being `vocabulary`: the old 50k list's last count.
     static let commonCount = 10
 
@@ -129,11 +140,36 @@ public struct KoreanModel: Sendable {
                 let stem = word.dropLast(particle.count)
                 guard stem.count >= 2, let last = stem.last?.unicodeScalars.first?.value,
                       (0xAC00...0xD7A3).contains(last) else { continue }
-                let hasFinal = (last - 0xAC00) % 28 != 0
+                let jong = (last - 0xAC00) % 28
+                if particle == "으로", jong == 8 { continue }
+                let hasFinal = jong != 0
                 if final == nil || final == hasFinal { stems.insert(String(stem)) }
             }
         }
         return stems
+    }()
+
+    private static let oneSyllableNouns: Set<String> = {
+        var byParticles: [String: Set<String>] = [:]
+        let extraParticles = particles + [("로", nil)]
+        let tenseChoseong: Set<UInt32> = [1, 4, 8, 10, 13] // ㄲ, ㄸ, ㅃ, ㅆ, ㅉ (collide with 2-letter acronyms: RJ이)
+        for word in corpusWords.union(vocabulary).union(rareVocabulary) {
+            for (particle, final) in extraParticles where word.hasSuffix(particle) && word.count == 1 + particle.count {
+                let stem = String(word.dropLast(particle.count))
+                guard let scalar = stem.unicodeScalars.first?.value, (0xAC00...0xD7A3).contains(scalar) else { continue }
+                let offset = scalar - 0xAC00
+                if tenseChoseong.contains(offset / 588) { continue }
+                let jong = offset % 28
+                guard jong != 0 || stem == "애" else { continue } // open 2-key CV stems (-ty 쇼, -an 무, -sh 노, -al 미) collide with English
+                if particle == "으로", jong == 0 || jong == 8 { continue }
+                if particle == "로", jong != 0, jong != 8 { continue }
+                if let final, final != (jong != 0) { continue }
+                byParticles[stem, default: []].insert(particle)
+            }
+        }
+        var nouns = Set(byParticles.compactMap { $0.value.count >= 5 ? $0.key : nil })
+        nouns.formUnion(["행", "열", "칸", "탭", "앱", "웹", "값", "항", "절", "영"])
+        return nouns
     }()
 
     private static let vocabulary = Set(vocabularyCounts.filter { $0.count >= commonCount }.map(\.word))
@@ -153,14 +189,32 @@ public struct KoreanModel: Sendable {
         return Set(text.split(whereSeparator: \.isNewline).compactMap { $0.split(separator: "\t").first.map(String.init) })
     }()
 
-    private static func corpusCounts() -> [Character: Int]? {
+    @inline(__always)
+    private static func bigramKey(_ a: Character, _ b: Character) -> UInt32? {
+        guard a.unicodeScalars.count == 1, b.unicodeScalars.count == 1,
+              let u1 = a.unicodeScalars.first?.value, u1 <= 0xFFFF,
+              let u2 = b.unicodeScalars.first?.value, u2 <= 0xFFFF else { return nil }
+        return (u1 << 16) | u2
+    }
+
+    private static func corpusCounts() -> (syllables: [Character: Int], bigrams: [UInt32: Int])? {
         guard let url = Resources.koreanSyllables, let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
         var counts: [Character: Int] = [:]
+        var bigrams: [UInt32: Int] = [:]
         for line in text.split(whereSeparator: \.isNewline) {
             let parts = line.split(separator: "\t")
-            if parts.count == 2, let s = parts[0].first, let n = Int(parts[1]) { counts[s] = n }
+            guard parts.count == 2, let n = Int(parts[1]) else { continue }
+            if parts[0].count == 1, let s = parts[0].first {
+                counts[s] = n
+            } else if parts[0].count == 2 {
+                let firstIdx = parts[0].startIndex
+                let secondIdx = parts[0].index(after: firstIdx)
+                if let key = bigramKey(parts[0][firstIdx], parts[0][secondIdx]) {
+                    bigrams[key] = n
+                }
+            }
         }
-        return counts
+        return (counts, bigrams)
     }
 
     public func syllableLogProbability(_ syllable: Character) -> Double {
@@ -195,11 +249,24 @@ public struct KoreanModel: Sendable {
         return set
     }()
 
+    /// Whether `hangul` (2+ syllables) contains an adjacent syllable pair attested in Korean sentences.
+    public func hasAttestedBigram(_ hangul: String) -> Bool {
+        var previous: UInt32?
+        for scalar in hangul.unicodeScalars {
+            guard scalar.value <= 0xFFFF else { previous = nil; continue }
+            if let prev = previous, bigrams[(prev << 16) | scalar.value] != nil {
+                return true
+            }
+            previous = scalar.value
+        }
+        return false
+    }
+
     /// - Parameter partial: the token is still being typed, so a trailing lone
     ///   consonant is expected rather than penalized.
     public func score(keys: String, partial: Bool = false) -> Score? {
         guard let composition = HangulComposer.compose(keys: keys), !keys.isEmpty else { return nil }
-        var total = logProbability(composition, partial: partial)
+        var total = logProbability(composition, partial: partial, useBigrams: true)
         // The consonant typed last may have joined the syllable before as its final (개 + ㅎ
         // shows 갷) while it is the next syllable's first (소개하는): score that reading too. Only
         // on 2-set: 3-set has its own keys for finals.
@@ -207,25 +274,54 @@ public struct KoreanModel: Sendable {
            case .syllable = composition.units.last,
            let before = HangulComposer.compose(keys: String(keys.dropLast())), before.units.count == composition.units.count,
            case .syllable = before.units.last {
-            total = max(total, logProbability(before, partial: false) + Self.pendingConsonantLogP - Self.pendingFinalPenalty)
+            total = max(total, logProbability(before, partial: false, useBigrams: true) + Self.pendingConsonantLogP - Self.pendingFinalPenalty)
         }
         return Score(averageLogProbability: total / Double(keys.count), composition: composition)
     }
 
-    /// Scores an already-composed non-partial token (avoids recomposing in `ParticleSplitter`).
+    /// Scores an already-composed non-partial token (avoids recomposing in `ParticleSplitter`,
+    /// keeping `ParticleSplitter`'s calibrated unigram scale intact while still penalizing
+    /// impossible syllables like 햣 and 묟).
     func score(composition: HangulComposer.Result, keyCount: Int) -> Score {
-        Score(averageLogProbability: logProbability(composition, partial: false) / Double(keyCount),
+        Score(averageLogProbability: logProbability(composition, partial: false, useBigrams: false) / Double(keyCount),
               composition: composition)
     }
 
-    private func logProbability(_ composition: HangulComposer.Result, partial: Bool) -> Double {
+    /// Finals a productive ending adds (ㄴ=4, ㄹ=8, ㄻ=10 over ㄹ, ㅁ=16, ㅂ=17, ㅆ=20), and the stem's final.
+    private static let grammaticalFinals: [UInt32: UInt32] = [4: 0, 8: 0, 10: 8, 16: 0, 17: 0, 20: 0]
+    private static let iotizedVowels: Set<UInt32> = [2, 6, 12, 17] // ㅑ, ㅕ, ㅛ, ㅠ (묘+ㅁ=묨 isn't a verb)
+
+    private func hasAttestedOpenStem(_ syllable: Character) -> Bool {
+        guard let value = syllable.unicodeScalars.first?.value, (0xAC00...0xD7A3).contains(value) else { return false }
+        let offset = value - 0xAC00
+        let final = offset % 28
+        let jung = (offset / 28) % 21
+        if final == 16, Self.iotizedVowels.contains(jung) { return false }
+        guard let stem = Self.grammaticalFinals[final], let open = Unicode.Scalar(value - final + stem) else { return false }
+        return knowsSyllableIncludingRare(Character(open))
+    }
+
+    private func scoringSyllableLogProbability(_ syllable: Character) -> Double {
+        if let logP = tiers[syllable] { return logP }
+        if knowsSyllable(syllable) || hasAttestedOpenStem(syllable) { return Self.unknownSyllableLogP }
+        // Rare subtitle tail (`rareListSyllables`) only rescues 2+ syllable words (`촉매`), not
+        // single-syllable subtitle typos (`묨` from `aya`).
+        return Self.unattestedSyllableLogP
+    }
+
+    private func logProbability(_ composition: HangulComposer.Result, partial: Bool, useBigrams: Bool) -> Double {
         let units = composition.units
         let allChat = composition.isChat
+        let multiSyllable = composition.syllables.count >= 2
         var total = 0.0
         for (i, unit) in units.enumerated() {
             switch unit {
             case .syllable(let s):
-                total += syllableLogProbability(s)
+                if multiSyllable, tiers[s] == nil, Self.rareListSyllables.contains(s) {
+                    total += Self.unknownSyllableLogP
+                } else {
+                    total += scoringSyllableLogProbability(s)
+                }
             case .jamo(let j):
                 if allChat {
                     total += Self.chatJamoLogP
@@ -236,20 +332,45 @@ public struct KoreanModel: Sendable {
                 }
             }
         }
+        // Syllable-bigram coherence on clean multi-syllable Hangul: inflected Korean words unseen as
+        // whole strings (`치든`, `했더니`) gain from attested transitions, while accidental pairs of
+        // unrelated syllables (`코매` from `zhao`) lose ground.
+        let syllables = composition.syllables
+        if useBigrams, !bigrams.isEmpty, composition.strayJamo.isEmpty, syllables.count >= 2 {
+            var attestedPairs = 0
+            for i in 1..<syllables.count {
+                if let key = Self.bigramKey(syllables[i - 1], syllables[i]), bigrams[key] != nil { attestedPairs += 1 }
+            }
+            if attestedPairs > 0 {
+                total += Double(attestedPairs) * 0.45
+                if let startKey = Self.bigramKey("^", syllables[0]), (bigrams[startKey] ?? 0) >= 10 { total += 0.2 }
+                if !partial, let endKey = Self.bigramKey(syllables[syllables.count - 1], "$"), (bigrams[endKey] ?? 0) >= 10 { total += 0.2 }
+            } else if !isVocabularyWord(composition.text), !isRareVocabularyWord(composition.text), !isKnownStem(composition.text) {
+                total -= 1.5
+            }
+        }
         return total
     }
 }
 
 extension HangulComposer.Result {
-    /// ㅋㅋ, ㅠㅠ, ㅜㅜ: two or more of the jamo typed on their own in chat. Korean as it is, and
-    /// already complete: they don't go on to make syllables.
-    /// On 3-set only the same jamo again (ㅋㅋ, ㅎㅎ): its consonants sit on the right hand's
-    /// letters, so a mix of them is English as often as not (jun is ㅇㄷㅅ, uhh ㄷㄴㄴ).
+    /// ㅋㅋ, ㅎㅎ, ㅠㅠ, ㅜㅜ, ㅇㅇ: two or more chat jamo typed on their own. Only repeated jamo,
+    /// laughter (`ㅋ`/`ㅎ`) or crying (`ㅠ`/`ㅜ`) score as Korean automatically so arbitrary letter
+    /// pairs (`dr` → ㅇㄱ, `qt` → ㅂㅅ, `rs` → ㄱㄴ, `br` → ㅠㄱ) stay English.
     public var isChat: Bool {
-        units.count >= 2 && units.allSatisfy {
-            if case .jamo(let j) = $0 { return KoreanModel.chatJamo.contains(j) }
-            return false
-        } && (KoreanLayout.current == .dubeolsik || Set(units.map(\.character)).count == 1)
+        guard units.count >= 2 else { return false }
+        if KoreanLayout.current == .dubeolsik,
+           units == [.jamo("ㄱ"), .jamo("ㅅ")] || units == [.jamo("ㅈ"), .jamo("ㅅ")] {
+            return true
+        }
+        var jamos: Set<Character> = []
+        for unit in units {
+            guard case .jamo(let j) = unit, KoreanModel.chatJamo.contains(j) else { return false }
+            jamos.insert(j)
+        }
+        if jamos.count == 1 { return true }
+        guard KoreanLayout.current == .dubeolsik else { return false }
+        return jamos.isSubset(of: ["ㅋ", "ㅎ"]) || jamos.isSubset(of: ["ㅠ", "ㅜ"])
     }
 
     /// Two or more loose consonants, or ㅜ/ㅠ: what chat abbreviates to (ㅁㅊ, ㅈㅅ, ㄹㅇ, ㅜㅜ).

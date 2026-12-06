@@ -25,10 +25,10 @@ public final class JapaneseModel: @unchecked Sendable {
     private let words: [String: Int]
 
     /// Words seen at least this many times in Tatoeba are common enough to compete with
-    /// everyday SCOWL 20–35 English words (sore=それ, tame=ため, motto=もっと, wake=わけ, mama=まま)
-    /// inside Japanese text, while rarer collisions (don=どん, mate=まて, nose=のせ, shine=しね)
-    /// stay English.
-    public static let commonWordCount = 200
+    /// everyday SCOWL 20–35 English words (sore=それ, tame=ため, motto=もっと, wake=わけ, mama=まま,
+    /// kin=きん, ton=とん, tango=たんご) inside Japanese text, while rarer collisions
+    /// (don=どん, mate=まて, nose=のせ, shine=しね) stay English.
+    public static let commonWordCount = 135
 
     /// Non-letters that belong inside a Japanese phrase: ん (n'), ー, and the full-width symbols
     /// (、。？！「」・…).
@@ -82,10 +82,14 @@ public final class JapaneseModel: @unchecked Sendable {
 
     /// Interpolated trigram probability of `c` after `a b`.
     private func probability(_ a: String, _ b: String, _ c: String) -> Double {
+        // No Japanese word starts with ん followed by another kana (`nsa` → んさ; standalone ん `nn` has `c == "$"`),
+        // nor canん follow clause-initial particle を (`wonkara` → をんから).
+        if a == "^", (b == "ん" && c != "$") || (b == "を" && c == "ん") { return 1e-6 }
         let p1 = ((unigrams[c] ?? 0) + 1) / (total + vocabulary)
         let p2 = (bigramContexts[b]).map { ((bigrams[b + c] ?? 0)) / $0 } ?? 0
         let p3 = (trigramContexts[a + b]).map { ((trigrams[a + b + c] ?? 0)) / $0 } ?? 0
-        return Double(0.6 * p3 + 0.3 * p2 + 0.1 * p1)
+        if p3 == 0, p2 == 0 { return Double(0.01 * p1) }
+        return Double(0.65 * p3 + 0.27 * p2 + 0.08 * p1)
     }
 
     /// Sum of log-probabilities of the kana (and the end of word unless `partial`).
