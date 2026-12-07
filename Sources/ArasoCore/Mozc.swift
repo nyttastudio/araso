@@ -72,30 +72,37 @@ enum Mozc {
 
         var preedit: String { segments.map(\.value).joined() }
 
-        /// Nil for bytes that aren't an Output, or an empty reply (the converter's answer to a
-        /// request it couldn't read).
+        /// Nil for bytes that aren't an Output, an empty reply (the converter's answer to a request
+        /// it couldn't read), or one with a broken message inside: read as empty, it would pass for
+        /// a reading with no conversion.
         init?(_ bytes: [UInt8]) {
             guard !bytes.isEmpty, let fields = Protobuf.fields(bytes) else { return nil }
             for field in fields {
                 switch field.number {
                 case 1: session = field.varint
-                case 4: result = field.fields?.first { $0.number == 2 }?.string
+                case 4:
+                    guard let parts = field.fields else { return nil }
+                    result = parts.first { $0.number == 2 }?.string
                 case 5:
-                    segments = (field.fields ?? []).filter { $0.number == 2 }.compactMap { segment in
+                    guard let list = field.fields else { return nil }
+                    segments = []
+                    for segment in list where segment.number == 2 {
                         guard let parts = segment.fields else { return nil }
-                        return Segment(value: parts.first { $0.number == 4 }?.string ?? "",
-                                       key: parts.first { $0.number == 6 }?.string ?? "",
-                                       highlighted: parts.first { $0.number == 3 }?.varint == 2)
+                        segments.append(Segment(value: parts.first { $0.number == 4 }?.string ?? "",
+                                                key: parts.first { $0.number == 6 }?.string ?? "",
+                                                highlighted: parts.first { $0.number == 3 }?.varint == 2))
                     }
                 case 11: failed = field.varint == 1
                 case 14:
-                    let list = field.fields ?? []
+                    guard let list = field.fields else { return nil }
                     category = list.first { $0.number == 3 }?.varint.flatMap(Category.init) ?? .conversion
-                    words = list.filter { $0.number == 2 }.compactMap { word in
-                        guard let parts = word.fields, let value = parts.first(where: { $0.number == 4 })?.string,
-                              !value.isEmpty else { return nil }
-                        return Word(id: Int32(truncatingIfNeeded: parts.first { $0.number == 1 }?.varint ?? 0),
-                                    value: value, key: parts.first { $0.number == 3 }?.string ?? "")
+                    words = []
+                    for word in list where word.number == 2 {
+                        guard let parts = word.fields else { return nil }
+                        // A candidate with no text shows nothing.
+                        guard let value = parts.first(where: { $0.number == 4 })?.string, !value.isEmpty else { continue }
+                        words.append(Word(id: Int32(truncatingIfNeeded: parts.first { $0.number == 1 }?.varint ?? 0),
+                                          value: value, key: parts.first { $0.number == 3 }?.string ?? ""))
                     }
                 default: break
                 }

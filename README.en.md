@@ -712,7 +712,8 @@ Input, and it learns what you pick. Resetting kanji learning in Settings therefo
 learning alone. The kana you type then leave Araso for Google Japanese Input's converter process, and
 the phrases you commit stay in its history and learning, which its own settings manage. Where Google
 Japanese Input isn't installed, macOS's engine converts; where it stops answering, macOS's engine
-converts at once and for 30 seconds before Google's is asked again.
+converts at once and for 30 seconds before Google's is asked again. Meanwhile nothing goes to Google
+Japanese Input: a phrase committed from macOS's candidates is learned by macOS's engine instead.
 
 ### Held-out results
 

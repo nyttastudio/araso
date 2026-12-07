@@ -25,6 +25,11 @@ import Testing
         #expect(Protobuf.fields([0x12, 0x05, 0x61]) == nil) // longer than what's left
         #expect(Protobuf.fields([0x1b, 0x08, 0x01]) == nil) // a group never closed
         #expect(Protobuf.fields([0x08, 0xff, 0xff]) == nil) // a varint cut short
+        // A session and a broken preedit, result or candidate list: not a reading with no conversion.
+        #expect(Mozc.Output([0x08, 0x01, 0x2a, 0x01, 0xff]) == nil)
+        #expect(Mozc.Output([0x08, 0x01, 0x22, 0x01, 0xff]) == nil)
+        #expect(Mozc.Output([0x08, 0x01, 0x72, 0x01, 0xff]) == nil)
+        #expect(Mozc.Output([0x08, 0x01, 0x2a, 0x02, 0x12, 0x00]) != nil) // an empty segment
     }
 
     @Test func conversionThenItsFirstClause() throws {
@@ -134,6 +139,31 @@ import Testing
         #expect(mozc.committed == ["返還"])
     }
 
+    /// A converter that answers but refuses every session, even a new one, is as good as down.
+    @Test func macOSConvertsWhileItRefusesSessions() {
+        let mozc = FakeMozc()
+        var clock = Date(timeIntervalSince1970: 0)
+        let converter = GoogleJapaneseConverter(transport: mozc, fallback: RecordingConverter())
+        converter.now = { clock }
+        mozc.refuse = true
+        #expect(converter.candidates(for: "へんかん").map(\.text) == ["macOS へんかん"])
+        let calls = mozc.calls
+        #expect(converter.candidates(for: "かんじ").map(\.text) == ["macOS かんじ"])
+        #expect(mozc.calls == calls)
+
+        mozc.refuse = false
+        clock += GoogleJapaneseConverter.pause + 1
+        #expect(converter.candidates(for: "へんかん").first?.text == "変換")
+    }
+
+    @Test func startsOnMacOSWhenItRefusesTheFirstSession() {
+        let mozc = FakeMozc()
+        mozc.refuse = true
+        let converter = GoogleJapaneseConverter(transport: mozc, fallback: RecordingConverter())
+        #expect(converter.candidates(for: "へんかん").map(\.text) == ["macOS へんかん"])
+        #expect(mozc.calls == 1)
+    }
+
     @Test func realConverter() throws {
         guard let converter = GoogleJapaneseConverter(fallback: nil) else { return }
         let candidates = converter.candidates(for: "きょうはいいてんき")
@@ -169,6 +199,8 @@ final class FakeMozc: MozcTransport {
     var down = false
     /// Commits the next commit, but its reply never comes back.
     var loseCommitReply = false
+    /// Answers every request, a new session's too, with a failure.
+    var refuse = false
     private(set) var calls = 0
     private(set) var timeouts: Set<Int32> = []
     private(set) var sessionsMade = 0
@@ -194,6 +226,10 @@ final class FakeMozc: MozcTransport {
         let key = input.first { $0.number == 3 }?.fields
         let command = input.first { $0.number == 4 }?.fields
         var out = Protobuf.Writer()
+        if refuse {
+            out.varint(11, 1)
+            return out.bytes
+        }
         if type == Mozc.Command.createSession.rawValue {
             sessionsMade += 1
             out.varint(1, session)

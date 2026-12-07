@@ -170,8 +170,8 @@ public final class GoogleJapaneseConverter: JapaneseConverter {
     }
 
     /// One request in this converter's session, made again (and the session with it) once when the
-    /// converter lost it: it restarted, or dropped the session after a long idle time. No reply, or
-    /// one that can't be read, isn't tried again: it pauses the converter.
+    /// converter lost it: it restarted, or dropped the session after a long idle time. No reply, one
+    /// that can't be read, or the new session refused too, isn't tried again: it pauses the converter.
     private func send(_ input: Mozc.Input) -> Mozc.Output? {
         for _ in 0..<2 {
             guard !paused, let session = session ?? createSession(timeout: Self.timeout) else { return nil }
@@ -185,6 +185,7 @@ public final class GoogleJapaneseConverter: JapaneseConverter {
             self.session = nil
             composing = false
         }
+        failed()
         return nil
     }
 
@@ -194,6 +195,7 @@ public final class GoogleJapaneseConverter: JapaneseConverter {
             return nil
         }
         session = reply.failed ? nil : reply.session
+        if session == nil { failed() }
         return session
     }
 }
