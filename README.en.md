@@ -706,9 +706,10 @@ input. Araso remembers what you pick for each reading and puts it first next tim
 private to macOS, so where it can't be loaded the app's own
 [AzooKey](https://github.com/azooKey/AzooKeyKanaKanjiConverter) dictionary converter stands in.
 
-If you use Google Japanese Input, set `japaneseEngine` to `"google"` to convert with its engine: the
-conversion Space shows, the first clause's candidates and the completions come from Google Japanese
-Input, and it learns what you pick. Resetting kanji learning in Settings therefore leaves Google's
+If you use Google Japanese Input, pick it as the kanji engine in the settings window's Languages
+tab, or set `japaneseEngine` to `"google"`, to convert with its engine: the conversion Space shows,
+the first clause's candidates and the completions come from Google Japanese Input, and it learns
+what you pick. Resetting kanji learning in Settings therefore leaves Google's
 learning alone. The kana you type then leave Araso for Google Japanese Input's converter process, and
 the phrases you commit stay in its history and learning, which its own settings manage. Where Google
 Japanese Input isn't installed, macOS's engine converts; where it stops answering, macOS's engine

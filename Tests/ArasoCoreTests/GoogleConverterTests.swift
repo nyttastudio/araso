@@ -156,6 +156,55 @@ import Testing
         #expect(converter.candidates(for: "へんかん").first?.text == "変換")
     }
 
+    /// Sessions made but every request refused, the new session's too: the retry's end pauses it.
+    @Test func macOSConvertsWhileItRefusesRequests() {
+        let mozc = FakeMozc()
+        var clock = Date(timeIntervalSince1970: 0)
+        let converter = GoogleJapaneseConverter(transport: mozc, fallback: RecordingConverter())
+        converter.now = { clock }
+        mozc.refuseRequests = true
+        let sessions = mozc.sessionsMade
+        #expect(converter.candidates(for: "へんかん").map(\.text) == ["macOS へんかん"])
+        #expect(mozc.sessionsMade == sessions + 1)
+        let calls = mozc.calls
+        #expect(converter.candidates(for: "かんじ").map(\.text) == ["macOS かんじ"])
+        #expect(mozc.calls == calls)
+
+        mozc.refuseRequests = false
+        clock += GoogleJapaneseConverter.pause + 1
+        #expect(converter.candidates(for: "へんかん").first?.text == "変換")
+    }
+
+    /// Replies it reads nothing from (the preedit under another field number) are as good as none.
+    @Test func macOSConvertsWhenItsRepliesChange() {
+        let mozc = FakeMozc()
+        var clock = Date(timeIntervalSince1970: 0)
+        let converter = GoogleJapaneseConverter(transport: mozc, fallback: RecordingConverter())
+        converter.now = { clock }
+        mozc.preeditField = 99
+        #expect(converter.candidates(for: "へんかん").map(\.text) == ["macOS へんかん"])
+        let calls = mozc.calls
+        #expect(converter.candidates(for: "かんじ").map(\.text) == ["macOS かんじ"])
+        #expect(mozc.calls == calls)
+
+        mozc.preeditField = 5
+        clock += GoogleJapaneseConverter.pause + 1
+        #expect(converter.candidates(for: "へんかん").first?.text == "変換")
+    }
+
+    /// A conversion of other keys than the reading (a digit's width) goes to macOS's for that
+    /// reading only: the converter isn't paused.
+    @Test func macOSConvertsWhatItReadsAsOtherKeys() {
+        let mozc = FakeMozc()
+        mozc.clauses["３じ"] = [("3じ", ["3時"])]
+        let apple = RecordingConverter()
+        let converter = GoogleJapaneseConverter(transport: mozc, fallback: apple)
+        #expect(converter.candidates(for: "３じ").map(\.text) == ["macOS ３じ"])
+        converter.learn(ConversionCandidate(text: "macOS ３じ", kanaCount: 2), for: "３じ")
+        #expect(apple.learned == ["macOS ３じ"])
+        #expect(converter.candidates(for: "へんかん").first?.text == "変換")
+    }
+
     @Test func startsOnMacOSWhenItRefusesTheFirstSession() {
         let mozc = FakeMozc()
         mozc.refuse = true
@@ -201,6 +250,10 @@ final class FakeMozc: MozcTransport {
     var loseCommitReply = false
     /// Answers every request, a new session's too, with a failure.
     var refuse = false
+    /// Makes sessions, but answers every request in one with a failure.
+    var refuseRequests = false
+    /// Where the reply puts its preedit: anything but 5 is a protocol this doesn't read.
+    var preeditField = 5
     private(set) var calls = 0
     private(set) var timeouts: Set<Int32> = []
     private(set) var sessionsMade = 0
@@ -235,7 +288,7 @@ final class FakeMozc: MozcTransport {
             out.varint(1, session)
             return out.bytes
         }
-        guard input.first(where: { $0.number == 2 })?.varint == session else {
+        guard !refuseRequests, input.first(where: { $0.number == 2 })?.varint == session else {
             out.varint(11, 1)
             return out.bytes
         }
@@ -276,7 +329,7 @@ final class FakeMozc: MozcTransport {
     }
 
     private func show(_ out: inout Protobuf.Writer, words: Bool = true) {
-        out.message(5) { preedit in
+        out.message(preeditField) { preedit in
             preedit.varint(1, 0)
             for (i, segment) in segments.enumerated() {
                 preedit.group(2) {

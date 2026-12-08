@@ -85,26 +85,28 @@ public final class GoogleJapaneseConverter: JapaneseConverter {
         fallbackServed ? fallback?.moreCandidates(for: kana) ?? [] : []
     }
 
+    /// Nil where the converter didn't convert the reading, for `fallback` to: with nothing
+    /// composed or no clause on Space it answers in a way this can't read (its protocol changed),
+    /// and rests; a conversion of other keys (a digit's width: ３じ as 3じ) is only this reading's.
     private func googleCandidates(for kana: String) -> [ConversionCandidate]? {
         defer { cancel() }
-        let typed = type(kana)
+        guard let typed = type(kana) else { return nil }
+        guard !typed.segments.isEmpty else { failed(); return nil }
+        guard let converted = send(.key(.space)) else { return nil }
+        guard let first = converted.segments.first else { failed(); return nil }
+        guard first.highlighted, converted.segments.map(\.key).joined() == kana else { return nil }
         // Suggestions for what was typed: the reading itself (今日はいい天気) or a completion of it
         // (ユーチューブ for ゆーちゅ), which comes after the reading's own candidates (しょう: 承認
         // after 賞, 小) and before a first clause's (ユー of ゆー|ちゅ).
-        let suggested = typed.map { $0.category == .suggestion ? $0.words : [] } ?? []
-        var out = suggested.filter { $0.key.isEmpty || $0.key == kana }
-            .map { ConversionCandidate(text: $0.value, kanaCount: kana.count) }
+        let suggested = typed.category == .suggestion ? typed.words : []
         let completions = suggested.filter { $0.key.count > kana.count && $0.key.hasPrefix(kana) }
             .map { ConversionCandidate(text: $0.value, kanaCount: kana.count, isPrediction: true) }
-        if typed != nil, let converted = send(.key(.space)), let first = converted.segments.first,
-           first.highlighted, converted.segments.map(\.key).joined() == kana {
-            // The conversion first: what Google Japanese Input shows on Space, clause by clause.
-            out.insert(ConversionCandidate(text: converted.preedit, kanaCount: kana.count), at: 0)
-            let words = converted.words.filter { $0.id >= 0 }.map { ConversionCandidate(text: $0.value, kanaCount: first.key.count) }
-            out += converted.segments.count == 1 ? words + completions : completions + words
-        } else {
-            out += completions
-        }
+        // The conversion first: what Google Japanese Input shows on Space, clause by clause.
+        var out = [ConversionCandidate(text: converted.preedit, kanaCount: kana.count)]
+        out += suggested.filter { $0.key.isEmpty || $0.key == kana }
+            .map { ConversionCandidate(text: $0.value, kanaCount: kana.count) }
+        let words = converted.words.filter { $0.id >= 0 }.map { ConversionCandidate(text: $0.value, kanaCount: first.key.count) }
+        out += converted.segments.count == 1 ? words + completions : completions + words
         // The reading itself, in hiragana and katakana, is always available.
         out += [kana, RomajiComposer.katakana(kana)].map { ConversionCandidate(text: $0, kanaCount: kana.count) }
         // English typed inside the phrase stays as typed (google, not Google).
@@ -246,10 +248,11 @@ final class MachMozcTransport: MozcTransport {
         var gone = false
         if let reply = exchange(request, timeout: timeout, gone: &gone) { return reply }
         guard gone else { return nil }
-        // The converter quit since the lookup: look it up again (launchd starts it), once.
+        // The converter quit since the lookup (idle, or updated): look it up again, once, with
+        // the time launchd takes to start it.
         disconnect()
         guard connect() else { return nil }
-        return exchange(request, timeout: timeout, gone: &gone)
+        return exchange(request, timeout: max(timeout, GoogleJapaneseConverter.startTimeout), gone: &gone)
     }
 
     /// `gone`: the port no longer leads to the converter.
@@ -274,9 +277,18 @@ final class MachMozcTransport: MozcTransport {
                 m.storeBytes(of: flags, toByteOffset: 36, as: UInt32.self)
                 m.storeBytes(of: UInt32(body.count), toByteOffset: 40, as: UInt32.self)
                 m.storeBytes(of: UInt32(body.count), toByteOffset: 44, as: UInt32.self)
-                return mach_msg(m.baseAddress!.assumingMemoryBound(to: mach_msg_header_t.self), MACH_SEND_MSG | MACH_SEND_TIMEOUT,
-                                mach_msg_size_t(Self.messageSize), 0, mach_port_name_t(MACH_PORT_NULL),
-                                mach_msg_timeout_t(timeout), mach_port_name_t(MACH_PORT_NULL))
+                let header = m.baseAddress!.assumingMemoryBound(to: mach_msg_header_t.self)
+                let sent = mach_msg(header, MACH_SEND_MSG | MACH_SEND_TIMEOUT, mach_msg_size_t(Self.messageSize), 0,
+                                    mach_port_name_t(MACH_PORT_NULL), mach_msg_timeout_t(timeout), mach_port_name_t(MACH_PORT_NULL))
+                if sent == MACH_SEND_TIMED_OUT || sent == MACH_SEND_INTERRUPTED {
+                    // The kernel gave the message back (a pseudo-receive) with the header as sent:
+                    // the reply's send right made for it, the server's reference and a new copy of
+                    // the request, which `mach_msg_destroy` frees but for that local right.
+                    mach_port_deallocate(mach_task_self_, header.pointee.msgh_local_port)
+                    header.pointee.msgh_local_port = mach_port_t(MACH_PORT_NULL)
+                    mach_msg_destroy(header)
+                }
+                return sent
             }
         }
         guard sent == KERN_SUCCESS else {

@@ -587,6 +587,12 @@ private struct GeneralPane: View {
         Binding(get: { model.settings[keyPath: key] }, set: { model.set(key, $0) })
     }
 
+    /// The engine that converts: "google" without Google Japanese Input (a settings.json shared
+    /// with another Mac, or the app removed since) converts with macOS's, as `Runtime` does.
+    private var kanjiEngine: String {
+        model.settings.japaneseEngine == "google" && !GoogleJapaneseConverter.isInstalled ? "apple" : model.settings.japaneseEngine
+    }
+
     var body: some View {
         Pane(tab: .general) {
             SeamCard {
@@ -647,10 +653,10 @@ private struct GeneralPane: View {
                     SeamToggleRow(title: L("Marks with z"), detail: L("zl →, z. …, z[ 『 in a Japanese phrase, as in Google's Japanese input. zl alone is → first."),
                                   isOn: binding(\.zSymbols))
                     SeamRow(title: L("Kanji engine")) {
-                        Picker(L("Kanji engine"), selection: Binding(get: { model.settings.japaneseEngine },
+                        Picker(L("Kanji engine"), selection: Binding(get: { kanjiEngine },
                                                                      set: { model.set(\.japaneseEngine, $0) })) {
                             Text(L("macOS")).tag("apple")
-                            if GoogleJapaneseConverter.isInstalled || model.settings.japaneseEngine == "google" {
+                            if GoogleJapaneseConverter.isInstalled {
                                 Text(L("Google Japanese Input")).tag("google")
                             }
                             Text(verbatim: "AzooKey").tag("azooKey")
@@ -658,7 +664,7 @@ private struct GeneralPane: View {
                         .labelsHidden()
                         .fixedSize()
                     }
-                    if model.settings.japaneseEngine == "google" {
+                    if kanjiEngine == "google" {
                         SeamRow(title: L("Kanji candidate order"),
                                 detail: L("Google Japanese Input converts: the kana you type go to its converter, and the phrases you commit stay in its history and learning, which its own settings manage.")) {
                             EmptyView()
