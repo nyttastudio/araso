@@ -73,7 +73,7 @@ new. This file maps each macOS piece to its Windows one and says where the two d
 | Secure Event Input (`MaskedField`) | the field's input scope (`IS_PASSWORD`) | Keys go to the app as typed. |
 | `Araso --vim` (distributed notification) | `ArasoHost.exe --vim … --app <exe>` (`WM_COPYDATA` to the host) | `scripts/vim` finds ArasoHost.exe; the app is `$ARASO_APP`, or the terminal guessed from `WT_SESSION`/`TERM_PROGRAM`. |
 | text replacements (System Settings) | `replacements.json` in the settings folder | Windows has no system list. Apps don't replace on Windows, so Araso puts the phrase in itself when Space or a symbol ends a shortcut. |
-| macOS Japanese engine (`japaneseEngine: "apple"`) | AzooKey | `AppleJapaneseConverter` returns nil off macOS; `"apple"` falls back to AzooKey as it already did. |
+| macOS Japanese engine (`japaneseEngine: "apple"`) | AzooKey | `AppleJapaneseConverter` returns nil off macOS; `"apple"` falls back to AzooKey as it already did, and so does `"google"` (Google Japanese Input's engine, macOS only). |
 | `/usr/share/dict/words` (English letter trigrams) | `Data/english_spelling.txt` | The same web2 list (public domain), shipped: without it English scored differently. |
 | `~/Library/Application Support/Araso` | `%APPDATA%\Araso` | Same files and format. |
 | Settings window (SwiftUI) | `ArasoHost.exe --settings <tab>` (Win32) | Languages, Keys, Apps, Dictionary, Try Typing, About. Files are written through ArasoBridge, so the JSON is the same. |

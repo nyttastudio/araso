@@ -32,12 +32,20 @@ case "--compose":
     }
     exit(0)
 case "--convert":
-    // kana per line → top candidates (ARASO_ENGINE=apple for macOS's engine, else AzooKey)
+    // kana per line → top candidates (ARASO_ENGINE=apple for macOS's engine, google for Google
+    // Japanese Input's, else AzooKey)
     MainActor.assumeIsolated {
-        let apple = ProcessInfo.processInfo.environment["ARASO_ENGINE"] == "apple"
-        guard let converter: JapaneseConverter = apple ? AppleJapaneseConverter(learning: nil) : AzooKeyConverter() else {
+        let made = Date()
+        let converter: JapaneseConverter? = switch ProcessInfo.processInfo.environment["ARASO_ENGINE"] {
+        case "apple": AppleJapaneseConverter(learning: nil)
+        case "google": GoogleJapaneseConverter(fallback: nil)
+        default: AzooKeyConverter()
+        }
+        guard let converter else {
             print("no Japanese converter"); exit(1)
         }
+        // How long the engine took to start: Google's includes its converter's start when it wasn't running.
+        FileHandle.standardError.write(Data(String(format: "ready in %.0fms\n", Date().timeIntervalSince(made) * 1000).utf8))
         while let kana = readLine() {
             let start = Date()
             let candidates = converter.candidates(for: kana)
@@ -58,6 +66,9 @@ case "--convert-all":
             guard let apple = AppleJapaneseConverter(learning: nil) else { print("macOS's engine not available"); exit(1) }
             apple.rerankWeight = weight
             converter = apple
+        } else if ProcessInfo.processInfo.environment["ARASO_ENGINE"] == "google" {
+            guard let google = GoogleJapaneseConverter(fallback: nil) else { print("Google Japanese Input not available"); exit(1) }
+            converter = google
         } else {
             guard let azooKey = AzooKeyConverter(memory: memory, nBest: nBest) else { print("no Japanese dictionary found"); exit(1) }
             azooKey.rerankWeight = weight
