@@ -153,19 +153,16 @@ enum Protobuf {
     }
 
     struct Field {
-        enum Value { case varint(UInt64), bytes(ArraySlice<UInt8>), group([Field]), fixed }
         var number: Int
-        var value: Value
+        var varint: UInt64?
+        var bytes: ArraySlice<UInt8>?
+        var group: [Field]?
 
-        var varint: UInt64? { if case .varint(let v) = value { v } else { nil } }
-        var string: String? { if case .bytes(let b) = value { String(decoding: b, as: UTF8.self) } else { nil } }
+        var string: String? { bytes.map { String(decoding: $0, as: UTF8.self) } }
         /// A nested message, or a group (Preedit's segments are one).
         var fields: [Field]? {
-            switch value {
-            case .bytes(let b): Protobuf.fields(Array(b))
-            case .group(let fields): fields
-            default: nil
-            }
+            if let bytes { return Protobuf.fields(Array(bytes)) }
+            return group
         }
     }
 
@@ -197,17 +194,17 @@ enum Protobuf {
                 switch tag & 7 {
                 case 0:
                     guard let value = varint() else { return nil }
-                    fields.append(Field(number: number, value: .varint(value)))
-                case 1: guard skip(8) else { return nil }; fields.append(Field(number: number, value: .fixed))
-                case 5: guard skip(4) else { return nil }; fields.append(Field(number: number, value: .fixed))
+                    fields.append(Field(number: number, varint: value))
+                case 1: guard skip(8) else { return nil }; fields.append(Field(number: number))
+                case 5: guard skip(4) else { return nil }; fields.append(Field(number: number))
                 case 2:
                     guard let length = varint(), length <= UInt64(bytes.count - at) else { return nil }
                     let start = at
                     at += Int(length)
-                    fields.append(Field(number: number, value: .bytes(bytes[start..<at])))
+                    fields.append(Field(number: number, bytes: bytes[start..<at]))
                 case 3:
                     guard let inner = read(group: number, depth: depth + 1) else { return nil }
-                    fields.append(Field(number: number, value: .group(inner)))
+                    fields.append(Field(number: number, group: inner))
                 case 4:
                     return number == group ? fields : nil
                 default: return nil
