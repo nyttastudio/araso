@@ -10,11 +10,27 @@ public struct ConversionCandidate: Equatable, Sendable {
     /// A completion of the reading (ゆーちゅ → YouTube) rather than a conversion of it: offered
     /// in the candidate list, never shown by live conversion.
     public var isPrediction = false
+    /// Given by a converter's fallback (`GoogleJapaneseConverter`'s macOS engine), which learns it
+    /// then: the candidate carries where it came from through the session's caches and clause
+    /// changes, for every session shares the converter. Not compared: the same text is the same
+    /// candidate on screen.
+    var fromFallback = false
 
     public init(text: String, kanaCount: Int, isPrediction: Bool = false) {
         self.text = text
         self.kanaCount = kanaCount
         self.isPrediction = isPrediction
+    }
+
+    public static func == (a: ConversionCandidate, b: ConversionCandidate) -> Bool {
+        a.text == b.text && a.kanaCount == b.kanaCount && a.isPrediction == b.isPrediction
+    }
+
+    /// This candidate marked as the fallback's.
+    var fallbacks: ConversionCandidate {
+        var candidate = self
+        candidate.fromFallback = true
+        return candidate
     }
 }
 

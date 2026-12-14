@@ -17,8 +17,9 @@ public final class GoogleJapaneseConverter: JapaneseConverter {
     private var session: UInt64?
     /// Until when requests go to `fallback` without asking the converter.
     private var pausedUntil: Date?
-    /// Whether `fallback` gave the last candidates, so `learn` and `moreCandidates` go to it.
-    private var fallbackServed = false
+    /// The reading `fallback` gave the last candidates for, so `moreCandidates` (asked right after,
+    /// on the same turn) goes to it too. `learn` reads where the candidate came from instead.
+    private var lastFallbackKana: String?
     var now: () -> Date = Date.init
     /// Whether the session has something typed or converted, which a REVERT cancels. Never sent
     /// otherwise: with nothing typed, REVERT takes back what the last commit taught the converter.
@@ -73,16 +74,17 @@ public final class GoogleJapaneseConverter: JapaneseConverter {
     public func candidates(for kana: String) -> [ConversionCandidate] {
         guard !kana.isEmpty else { return [] }
         if !paused, let candidates = googleCandidates(for: kana), !paused {
-            fallbackServed = false
+            lastFallbackKana = nil
             return candidates
         }
-        fallbackServed = true
-        return fallback?.candidates(for: kana)
-            ?? [kana, RomajiComposer.katakana(kana)].map { ConversionCandidate(text: $0, kanaCount: kana.count) }
+        lastFallbackKana = kana
+        return (fallback?.candidates(for: kana)
+            ?? [kana, RomajiComposer.katakana(kana)].map { ConversionCandidate(text: $0, kanaCount: kana.count) })
+            .map(\.fallbacks)
     }
 
     public func moreCandidates(for kana: String) -> [ConversionCandidate] {
-        fallbackServed ? fallback?.moreCandidates(for: kana) ?? [] : []
+        lastFallbackKana == kana ? (fallback?.moreCandidates(for: kana) ?? []).map(\.fallbacks) : []
     }
 
     /// Nil where the converter didn't convert the reading, for `fallback` to: with nothing
@@ -124,7 +126,7 @@ public final class GoogleJapaneseConverter: JapaneseConverter {
     /// learns it there: the conversion as it is, a candidate of the reading as one clause, or a
     /// suggestion. Anything else (a text replacement, a number kept as typed) teaches nothing.
     public func learn(_ candidate: ConversionCandidate, for kana: String) {
-        if fallbackServed { return fallback?.learn(candidate, for: kana) ?? () }
+        if candidate.fromFallback { return fallback?.learn(candidate, for: kana) ?? () }
         let reading = String(kana.prefix(candidate.kanaCount))
         // Google's candidate, but it stopped answering since: nothing, rather than macOS's learning it.
         guard !reading.isEmpty, !paused else { return }

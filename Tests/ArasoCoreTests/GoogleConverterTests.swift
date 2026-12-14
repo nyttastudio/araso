@@ -101,8 +101,9 @@ import Testing
 
         mozc.down = false
         clock += GoogleJapaneseConverter.pause - 1
-        #expect(converter.candidates(for: "かんじ").map(\.text) == ["macOS かんじ"])
-        converter.learn(ConversionCandidate(text: "macOS かんじ", kanaCount: 3), for: "かんじ")
+        let fallen = converter.candidates(for: "かんじ")
+        #expect(fallen.map(\.text) == ["macOS かんじ"])
+        converter.learn(try #require(fallen.first), for: "かんじ")
         #expect(converter.moreCandidates(for: "かんじ").map(\.text) == ["more かんじ"])
         #expect(mozc.calls == calls + 1)
         #expect(apple.learned == ["macOS かんじ"])
@@ -199,10 +200,86 @@ import Testing
         mozc.clauses["３じ"] = [("3じ", ["3時"])]
         let apple = RecordingConverter()
         let converter = GoogleJapaneseConverter(transport: mozc, fallback: apple)
-        #expect(converter.candidates(for: "３じ").map(\.text) == ["macOS ３じ"])
-        converter.learn(ConversionCandidate(text: "macOS ３じ", kanaCount: 2), for: "３じ")
+        let fallen = converter.candidates(for: "３じ")
+        #expect(fallen.map(\.text) == ["macOS ３じ"])
+        converter.learn(fallen[0], for: "３じ")
         #expect(apple.learned == ["macOS ３じ"])
         #expect(converter.candidates(for: "へんかん").first?.text == "変換")
+    }
+
+    /// Every session shares the converter, so a candidate is learned by the engine that gave it,
+    /// whichever answered last (#136): Google's kept while another reading went to macOS's, and
+    /// macOS's kept while Google answered another.
+    @Test func eachCandidateGoesToTheEngineThatGaveIt() {
+        let mozc = FakeMozc()
+        mozc.clauses["３じ"] = [("3じ", ["3時"])]
+        let apple = RecordingConverter()
+        let converter = GoogleJapaneseConverter(transport: mozc, fallback: apple)
+        let google = converter.candidates(for: "へんかん")[1]
+        let fallen = converter.candidates(for: "３じ")[0]
+        #expect(google.text == "返還" && fallen.text == "macOS ３じ")
+        converter.learn(google, for: "へんかん")
+        #expect(mozc.committed == ["返還"] && apple.learned.isEmpty)
+        #expect(converter.candidates(for: "へんかん").first?.text == "変換")
+        converter.learn(fallen, for: "３じ")
+        #expect(mozc.committed == ["返還"] && apple.learned == ["macOS ３じ"])
+        // macOS's other homophones only for the reading it just gave, and its own.
+        #expect(converter.moreCandidates(for: "３じ").isEmpty)
+        _ = converter.candidates(for: "３じ")
+        let more = converter.moreCandidates(for: "３じ")
+        #expect(more.map(\.text) == ["more ３じ"])
+        converter.learn(more[0], for: "３じ")
+        #expect(apple.learned == ["macOS ３じ", "more ３じ"])
+        #expect(mozc.committed == ["返還"])
+    }
+
+    /// Through two sessions, as two apps: a live candidate one shows while the other converts on
+    /// macOS's, a clause resized onto Google's, and macOS's other homophones (#136).
+    @Test func sessionsLearnWhereTheirCandidatesCameFrom() throws {
+        let mozc = FakeMozc()
+        mozc.whole["きょうは"] = ["今日は"]
+        mozc.whole["きょうと"] = ["京都"]
+        // Google reads きょうとに as other keys: macOS's converts it.
+        mozc.clauses["きょうとに"] = [("きょうと", ["京都"]), ("ね", ["根"])]
+        let apple = RecordingConverter()
+        let converter = GoogleJapaneseConverter(transport: mozc, fallback: apple)
+        func session() -> (InputSession, FakeTextField) {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("araso-google-\(UUID().uuidString).json")
+            let engine = DictionaryEngine(base: SplittingEngine(base: trilingual, english: trilingual.english, japanese: trilingual.segmenter),
+                                          storeURL: url)
+            return (InputSession(engine: engine, converter: converter, japaneseEnabled: true, liveConversion: true), FakeTextField())
+        }
+        func type(_ keys: String, _ s: InputSession, _ field: FakeTextField) {
+            for ch in keys {
+                let handled = ch.isLetter ? s.handle(.letter(ch), client: field) : s.handle(.printable(ch), client: field)
+                if !handled { field.insertText(String(ch), replacing: nil) }
+            }
+        }
+        let (a, fieldA) = session()
+        let (b, fieldB) = session()
+
+        type("kyouha", a, fieldA)
+        #expect(fieldA.text == "今日は")
+        type("kyoutoni ", b, fieldB)
+        #expect(b.conversion?.candidates.first?.text == "macOS きょうとに")
+        #expect(a.handle(.enter, client: fieldA))
+        #expect(fieldA.text == "今日は")
+        #expect(mozc.committed == ["今日は"] && apple.learned.isEmpty)
+
+        // ← onto きょうと, which Google converts, then Return on its first clause.
+        #expect(b.handle(.left, client: fieldB))
+        #expect(b.conversion?.current.text == "京都")
+        #expect(b.handle(.enter, client: fieldB))
+        #expect(mozc.committed == ["今日は", "京都"] && apple.learned.isEmpty)
+        #expect(b.handle(.enter, client: fieldB))
+        #expect(fieldB.text == "京都に" && mozc.committed == ["今日は", "京都", "に"])
+
+        type("kyoutoni ", b, fieldB)
+        let more = try #require(b.conversion?.candidates.firstIndex { $0.text == "more きょうとに" })
+        while b.conversion?.selected != more { b.handle(.printable(" "), client: fieldB) }
+        #expect(b.handle(.enter, client: fieldB))
+        #expect(apple.learned == ["more きょうとに"])
+        #expect(mozc.committed == ["今日は", "京都", "に"])
     }
 
     @Test func startsOnMacOSWhenItRefusesTheFirstSession() {
