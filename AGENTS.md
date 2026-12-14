@@ -277,8 +277,13 @@ tests use `FakeTextField`). It owns the preview and hysteresis, commits, Esc rea
   tells the input method so where the terminal doesn't turn Secure Event Input on (Orca, Claude's):
   `PasswordPrompt.isWaiting` (asked by `InputController` after `MaskedField`, every key, 1–2 ms)
   sees one of the user's `/dev/ttys*` reading a line with echo off (ICANON on, ECHO off; vim is
-  raw) that is some process's controlling terminal (`controlsAProcess`, KERN_PROC_TTY: a pty only
-  written to, WebDriverAgent's under xcodebuild, sat in that mode for hours, #83). It can't tell which tab has focus, so another tab's prompt passes keys in every app until
+  raw) that someone types in (`typedIn`, KERN_PROC_TTY): one of the processes whose controlling
+  terminal it is (none: a pty only written to, WebDriverAgent's under xcodebuild, sat in that mode
+  for hours, #83) was started by a process with no terminal (a terminal app or its pty host, tmux's
+  server) or lost its parent; not a pty a shell made (`zpty`, `script`, `expect`), zsh's `zpty` for
+  pure's async worker reading lines with echo off while it runs `git fetch`, #135; a `sudo` under
+  `script` is missed. `PasswordPromptTests` and the typing test's `typer.swift` start their session
+  through perl without a terminal, so they hold in a terminal too. It can't tell which tab has focus, so another tab's prompt passes keys in every app until
   it ends; ssh's far side isn't seen (the local tty is raw). The prompt can start mid-word, with
   focus unchanged: its first key commits what was being typed (`passingPassword`), else the
   app's insert replaced the underlined word, and starts a new context; a switch tap does nothing

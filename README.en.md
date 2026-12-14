@@ -769,7 +769,7 @@ held-out score. Many remaining misses are genuinely ambiguous keys: `so`/내, `g
   without it, Hangul is composed there too.
 - While a terminal asks for a password (`sudo`, `ssh`'s `Password:`), keys go in as typed. Which tab
   asks isn't known, so while another tab asks, that holds in every app. `sudo` on a server reached
-  over ssh isn't seen.
+  over ssh isn't seen, nor one asked inside `script` or `expect`.
 - Undo after commit needs apps that report their caret and text. In a terminal, set
   `"holdSpace": true` to keep the word underlined after Space or punctuation instead.
 - Where Esc is a switch key, Esc right after a word (e.g. to close a popup) changes that word first.
