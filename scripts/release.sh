@@ -50,8 +50,9 @@ notarize() {
 
 sign=(--force --options runtime --sign "${ARASO_APP_SIGN:--}")
 [[ -n ${ARASO_APP_SIGN:-} ]] && sign+=(--timestamp)  # notarization wants a secure timestamp
+codesign $sign "$app/Contents/Helpers/Araso Settings.app" 2>/dev/null  # inside out
 codesign $sign "$app" 2>/dev/null
-codesign --verify --strict "$app"
+codesign --verify --deep --strict "$app"
 # The hardened runtime must not stop the bundle from loading its models.
 "$app/Contents/MacOS/Araso" --selftest >/dev/null
 # Running it registered build/Araso.app with LaunchServices again (build-app.sh had taken it off).

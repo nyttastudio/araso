@@ -79,6 +79,8 @@ scripts/install.sh                           # release build, self-test, install
   Apple account too), Araso starts again by itself after a reinstall. Signed ad hoc, without one,
   it has to be removed (−) and added again (+) in **System Settings → Keyboard → Input Sources →
   Edit…** after every reinstall.
+- `install.sh` also puts **Araso Settings** (`Sources/ArasoSettings`), which opens the settings window, into
+  `~/Applications`.
 - Don't mix it with a copy installed from the official pkg (`/Library/Input Methods`): uninstall
   that one before using `install.sh`.
 - Use `/usr/bin/log`, not `log`: zsh's builtin `log` shadows it and prints nothing.

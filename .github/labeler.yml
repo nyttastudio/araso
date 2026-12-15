@@ -34,6 +34,8 @@ ci:
           - windows/installer/**
           - linux/scripts/install.sh
           - linux/scripts/uninstall.sh
+          - Sources/ArasoSettings/**
+          - Resources/Settings/**
           - Sources/Araso/Registration.swift
           - Sources/Araso/Uninstaller.swift
           - Sources/Araso/Updater.swift

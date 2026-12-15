@@ -43,6 +43,9 @@
 "Hold: Space or punctuation goes inside the underline, so the word can still be changed until the next word starts. For terminals." = "밑줄 유지: Space나 문장부호가 밑줄 안에 들어가, 다음 단어를 칠 때까지 단어를 바꿀 수 있습니다. 터미널용입니다.";
 "None" = "없음";
 "None — can't switch" = "없음 — 바꿀 수 없음";
+"Add Araso to your input sources" = "입력 소스에 Araso를 추가하세요";
+"Under Input Sources, Edit… → + → Korean → Araso. If it isn't listed, log out and back in once." = "입력 소스의 편집… → + → 한국어 → Araso를 고르세요. 목록에 없으면 한 번 로그아웃했다가 다시 로그인하세요.";
+"Open Keyboard Settings…" = "키보드 설정 열기…";
 "Convert words" = "단어 변환";
 "App" = "앱";
 "Default · %@" = "기본 · %@";
@@ -123,7 +126,7 @@
 "Also delete settings and learned words" = "설정과 학습한 단어도 지우기";
 "Couldn't uninstall Araso" = "Araso를 제거하지 못했습니다";
 "Araso was uninstalled." = "Araso를 제거했습니다.";
-"Araso wants to remove itself from /Library/Input Methods." = "Araso를 /Library/Input Methods에서 제거하려고 합니다.";
+"Araso wants to remove itself from this Mac." = "이 Mac에서 Araso를 지우려고 합니다.";
 
 /* Updates */
 "Update to Araso %@…" = "Araso %@로 업데이트…";

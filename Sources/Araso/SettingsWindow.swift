@@ -1,4 +1,5 @@
 import ArasoCore
+import Carbon
 import Cocoa
 import SwiftUI
 
@@ -579,6 +580,33 @@ private extension View {
 
 // MARK: - General
 
+/// Until Araso is one of the input sources (the window opens without it, from Araso Settings.app):
+/// that it can't type yet, and the way to System Settings, where only the user can add it.
+private struct AddSourceCard: View {
+    @State private var added = ArasoSource.isAdded
+
+    var body: some View {
+        Group {
+            if !added {
+                SeamCard {
+                    SeamRow(title: L("Add Araso to your input sources"),
+                            detail: L("Under Input Sources, Edit… → + → Korean → Araso. If it isn't listed, log out and back in once.")) {
+                        Button(L("Open Keyboard Settings…")) { ArasoSource.openKeyboardSettings() }
+                            .buttonStyle(.borderedProminent)
+                    }
+                }
+            }
+        }
+        .onReceive(DistributedNotificationCenter.default().publisher(
+            for: Notification.Name(kTISNotifyEnabledKeyboardInputSourcesChanged as String))) { _ in
+            added = ArasoSource.isAdded
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            added = ArasoSource.isAdded
+        }
+    }
+}
+
 private struct GeneralPane: View {
     @ObservedObject var model: SettingsModel
     @State private var confirmKanji = false
@@ -595,6 +623,7 @@ private struct GeneralPane: View {
 
     var body: some View {
         Pane(tab: .general) {
+            AddSourceCard()
             SeamCard {
                 // The whole input method's on/off: it is the "*" policy, which apps can override.
                 SeamToggleRow(title: L("Convert words"),

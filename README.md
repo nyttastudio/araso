@@ -77,6 +77,7 @@ Hello, worldhasaishonopuroguramudesu␣.           →  Hello, worldは最初の
 
 1. [`Araso.pkg`](https://github.com/nyttastudio/araso/releases/latest/download/Araso.pkg)를 받아 열고
    안내대로 설치하세요. `/Library/Input Methods`에 설치하고 입력 소스로 등록까지 합니다.
+   응용 프로그램 폴더에는 설정 창을 여는 **Araso 설정**이 생깁니다.
 2. 메뉴 막대의 입력 메뉴에서 **Araso**를 고르세요.
 3. 일본어도 섞어 쓰려면 입력 메뉴에서 **일본어 입력**을 켜세요. **일본어는 기본으로 꺼져 있습니다.**
    일본어를 쓰지 않는 앱(편집기, 터미널)은 앱 구역의 **이 앱에서 일본어 입력**을 끄면 한국어·영어로만 가립니다.
@@ -109,7 +110,8 @@ brew install --cask nyttastudio/tap/araso
 <details>
 <summary>터미널로 설치하기</summary>
 
-pkg 대신 최신 릴리스를 `~/Library/Input Methods`에 설치하고 등록합니다. 이미 설치되어 있으면 어떻게 할지
+pkg 대신 최신 릴리스를 `~/Library/Input Methods`에 설치하고 등록합니다. 설정 창을 여는 **Araso 설정**은 홈 폴더의
+`~/Applications`에 들어갑니다. 이미 설치되어 있으면 어떻게 할지
 묻습니다.
 
 ```sh
@@ -221,7 +223,7 @@ Seamtype(0.1.x)은 0.2.0에서 Legato로, 0.2.1에서 Araso로 이름이 바뀌�
 
 ### 제거
 
-설정 창의 <b>정보 → Araso 제거 → 제거…</b>를 누르세요. 두 Input Methods 폴더의 Araso를 모두 지우고(pkg로
+설정 창의 <b>정보 → Araso 제거 → 제거…</b>를 누르세요. 두 Input Methods 폴더의 Araso와 **Araso 설정** 앱을 모두 지우고(pkg로
 설치했다면 macOS가 암호를 묻습니다) 다른 입력 소스로 바꿉니다. 설정과 학습한 단어는 확인 창에서 체크했을 때만
 지웁니다.
 
@@ -469,6 +471,9 @@ vim이 모드가 바뀔 때마다 Araso에 알려 주므로, 입력 모드에서
   흐리게 나옵니다
 - 일본어 입력(기본값, 앱마다 따로 정하지 않은 앱 전부)과 라이브 변환 켜고 끄기
 - 마지막으로 학습한 단어 되돌리기, 사전이 최근에 바꾼 단어 보고 잊기, 입력해 보기, 사전, 설정 창 열기
+
+설정 창은 응용 프로그램 폴더나 Spotlight의 **Araso 설정**으로도 열 수 있습니다. Araso를 입력 소스에 추가하기
+전에도 열리고, 그때는 추가하는 방법을 **언어** 탭에서 알려 줍니다.
 
 설정 창에는 아래 탭이 있고, 바꾼 내용은 바로 적용됩니다.
 

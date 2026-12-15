@@ -28,6 +28,13 @@ if [ -d "$staged" ]; then
   rm -rf "/Library/Application Support/Araso/Install"
   rmdir "/Library/Application Support/Araso" 2>/dev/null || true
 fi
+# The app that opens the settings window, for the Applications folder and Spotlight.
+settings="Applications/Araso Settings.app"
+if [ -d "$app/Contents/Helpers/Araso Settings.app" ]; then
+  rm -rf "/$settings"
+  ditto "$app/Contents/Helpers/Araso Settings.app" "/$settings" ||
+    echo "Araso: could not put Araso Settings in /Applications" >&2
+fi
 # SIGTERM, then SIGKILL whatever is left, and wait until it is gone (as vChewing's installer does):
 # a Araso still running would keep the old code, and registering may start one.
 pkill -x Araso 2>/dev/null || true
@@ -59,6 +66,11 @@ if [ -n "$user" ] && [ "$user" != root ]; then
   if [ -n "$home" ] && [ -d "$home/Library/Input Methods/Araso.app" ]; then
     as_user "$lsregister" -u "$home/Library/Input Methods/Araso.app" 2>/dev/null || true
     rm -rf "$home/Library/Input Methods/Araso.app"
+  fi
+  # Their Araso Settings too: the package's is in /Applications.
+  if [ -n "$home" ] && [ -d "$home/$settings" ]; then
+    as_user "$lsregister" -u "$home/$settings" 2>/dev/null || true
+    rm -rf "$home/$settings"
   fi
   # Araso was Legato in 0.2.0 and Seamtype before it, each under its own bundle identifier: to
   # macOS other input methods, so their copies, receipts and processes go, also only after this copy

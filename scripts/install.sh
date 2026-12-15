@@ -20,6 +20,7 @@ done
 
 dest="$HOME/Library/Input Methods"
 system="/Library/Input Methods/Araso.app"
+settings="Applications/Araso Settings.app"  # under $HOME here, under / from the pkg
 lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 tty=false
 (exec </dev/tty) 2>/dev/null && tty=true
@@ -95,6 +96,11 @@ i=0; while pgrep -x Araso >/dev/null && [ $i -lt 30 ]; do sleep 0.1; i=$((i+1));
 # would be the same input method twice.
 rm -rf "$dest/.Araso.app.old"
 echo "installed $dest/Araso.app"
+# The app that opens the settings window, for Spotlight and the Applications folder.
+mkdir -p "$HOME/Applications"
+rm -rf "$HOME/$settings"
+ditto "$dest/Araso.app/Contents/Helpers/Araso Settings.app" "$HOME/$settings"
+echo "installed $HOME/$settings"
 
 id=com.nyttastudio.inputmethod.Araso
 enabled=false
@@ -104,7 +110,7 @@ enabled=false
 # chose in the terminal takes the pkg's copy out (with its receipt). Only after this copy is
 # registered: removed first, it takes the input source (and the user's choice to use it) along.
 if [[ $action == reinstall && -d $system ]] && $tty; then
-  sudo rm -rf $system </dev/tty && sudo pkgutil --forget com.nyttastudio.inputmethod.Araso.pkg >/dev/null 2>&1 || true
+  sudo rm -rf $system "/$settings" </dev/tty && sudo pkgutil --forget com.nyttastudio.inputmethod.Araso.pkg >/dev/null 2>&1 || true
 fi
 [[ -d $system ]] &&
   echo "warning: a release copy is also in /Library/Input Methods; remove one of them"

@@ -8,7 +8,7 @@ import Carbon
 // it quits never reach the input method until Araso restarts (#23). Only `--` flags: macOS may
 // pass its own (`-psn_…`, `-AppleLanguages`).
 let knownFlags: Set = ["--vim", "--app", "--settings", "--register", "--registered", "--uninstall",
-                       "--delete-data", "--selftest"]
+                       "--delete-data", "--selftest", "--write-icon"]
 if CommandLine.arguments.dropFirst().contains(where: { $0.hasPrefix("--") && !knownFlags.contains($0) }) {
     print("usage: Araso [--vim insert|normal|off [--app <bundle id>] | --settings [tab] | --register | --registered | --uninstall [--delete-data] | --selftest]")
     exit(2)
@@ -64,6 +64,21 @@ if CommandLine.arguments.contains("--uninstall") {
             print("could not uninstall Araso: \(error.localizedDescription)")
             exit(1)
         }
+    }
+}
+
+// `Araso --write-icon <out.png>`: the settings window's icon as a 1024 px picture, for
+// Araso Settings.app (used by build-app.sh).
+if let flag = CommandLine.arguments.firstIndex(of: "--write-icon") {
+    MainActor.assumeIsolated {
+        guard let path = CommandLine.arguments.dropFirst(flag + 1).first,
+              let image = SeamMark.appIcon()?.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]),
+              (try? png.write(to: URL(fileURLWithPath: path))) != nil else {
+            print("could not write the icon")
+            exit(1)
+        }
+        exit(0)
     }
 }
 

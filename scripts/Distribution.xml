@@ -12,7 +12,7 @@
         <line choice="reset"/>
     </choices-outline>
     <choice id="araso" title="Araso" enabled="false" selected="true"
-            description="Installs Araso into /Library/Input Methods, replacing any earlier copy (also one in ~/Library/Input Methods). Settings and learned words stay. 설정과 학습한 단어는 그대로 남습니다.">
+            description="Installs Araso into /Library/Input Methods and Araso Settings into /Applications, replacing any earlier copy (also one in ~/Library/Input Methods). Settings and learned words stay. 설정과 학습한 단어는 그대로 남습니다.">
         <pkg-ref id="com.nyttastudio.inputmethod.Araso.pkg"/>
     </choice>
     <choice id="reset" title="Reset settings and learned words · 설정과 학습한 단어 초기화" start_selected="false"
