@@ -89,6 +89,24 @@ macOS 13 이상의 Apple Silicon과 Intel Mac에서 돌아가고, Apple 공증�
 > 추가하세요. 그래도 없으면 한 번 로그아웃했다가 다시 로그인하세요.
 
 <details>
+<summary>Homebrew로 설치하기</summary>
+
+같은 `Araso.pkg`를 받아 설치합니다. 중간에 Mac 암호를 묻습니다.
+
+```sh
+brew install --cask nyttastudio/tap/araso
+```
+
+- `Brewfile`에는 `cask "nyttastudio/tap/araso", trusted: true`로 적으세요. Homebrew는 공식이 아닌 tap을 믿는다고
+  적어야 설치합니다.
+- [업데이트](#업데이트)는 Araso가 스스로 하므로 `brew upgrade`는 건너뜁니다. Homebrew로 올리려면
+  `brew upgrade --cask --greedy araso`를 쓰세요. 이때는 앱을 지우고 다시 설치하므로, 입력 메뉴에서 Araso가
+  사라졌다면 [제거](#제거)에 적은 대로 −로 뺐다가 +로 다시 추가하세요.
+- 지울 때는 `brew uninstall --cask araso`입니다. `--zap`을 붙이면 설정과 학습한 단어까지 휴지통으로 옮깁니다.
+
+</details>
+
+<details>
 <summary>터미널로 설치하기</summary>
 
 pkg 대신 최신 릴리스를 `~/Library/Input Methods`에 설치하고 등록합니다. 이미 설치되어 있으면 어떻게 할지

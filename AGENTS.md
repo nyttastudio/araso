@@ -445,6 +445,12 @@ runtime.
   The Linux workflow (`linux.yml`) adds `Araso-linux-x86_64.tar.gz` and `Araso-linux-aarch64.tar.gz`
   (what the Linux update check asks for) and their versioned copies the same way, once the
   repository variable `ARASO_LINUX_RELEASE` is `true`.
+  Homebrew (`brew install --cask nyttastudio/tap/araso`) installs the versioned pkg through the cask in
+  nyttastudio/homebrew-tap, whose own workflow follows the latest published release every three hours (or
+  run its Bump workflow by hand), so nothing here pushes to it. Its `uninstall` deletes the app, also on
+  `brew reinstall` and `upgrade --greedy`: in a Tart VM the source stayed enabled and Araso started again
+  (2026-12-15), though not tried with a source added by hand in System Settings.
+  A change to the pkg's identifier, asset name or install folder has to be made in the cask too.
   To release, run the Release workflow from the Actions tab with the new version
   (`gh workflow run release.yml -f version=0.1.11`): its `bump` job sets the version in
   `Resources/Info.plist` (and the build number one up), runs the tests and pushes that commit to
