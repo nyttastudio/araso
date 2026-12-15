@@ -64,10 +64,12 @@ import Testing
             #expect(!hasHangul(field.text), "\(field.text)")
             #expect(s.readings?.languages.contains { $0 == .korean || $0 == .mixed } != true)
         }
-        let again = FakeTextField()
-        typed(keys + " ", in: s, again)
+        // A session of its own: the one above still has the word, in the reading the switch key gave it.
+        let ended = session(japanese: japanese), again = FakeTextField()
+        typed(keys + " ", in: ended, again)
+        #expect(!hasHangul(again.text), "\(again.text)")
         for _ in 0..<4 {
-            _ = s.handle(.cycle, client: again)
+            _ = ended.handle(.cycle, client: again)
             #expect(!hasHangul(again.text), "\(again.text)")
         }
     }
@@ -119,6 +121,31 @@ import Testing
         #expect(typed("ghosttyde ", in: off) == "ghosttyで ")
         #expect(engine.rememberedLanguage("chrao", app: nil) == .korean)
         #expect(typed("chrao ", in: session(korean: true, engine: engine)) == UserDictionary.reading("chrao", as: .korean) + " ")
+    }
+
+    /// With only English left a switch key changes nothing, so it corrects nothing: the word learned
+    /// as Korean stays, whether Space or another key comes next.
+    @Test(arguments: [" ", "s "])
+    func switchWithNothingToChangeTeachesNothing(_ rest: String) {
+        let engine = engine()
+        for _ in 0..<2 { engine.learn("chrao", as: .korean, engineChoice: .english) }
+        #expect(engine.rememberedLanguage("chrao", app: nil) == .korean)
+        let s = session(japanese: false, engine: engine), field = FakeTextField()
+        typed("chrao", in: s, field)
+        #expect(s.handle(.cycle, client: field))
+        #expect(s.readings == nil)
+        #expect(typed(rest, in: s, field) == "chrao" + rest)
+        s.activate(app: nil)
+        #expect(engine.rememberedLanguage("chrao", app: nil) == .korean)
+    }
+
+    /// Keys remembered as Korean don't keep a Japanese text replacement shortcut from them.
+    @Test func rememberedKoreanLeavesJapaneseShortcuts() {
+        let engine = engine()
+        engine.add(.init(keys: "go", language: .korean, source: .user))
+        let s = session(engine: engine)
+        s.replacements = ["ご": ["ございます"]]
+        #expect(typed("go", in: s) == "ご")
     }
 
     /// 3-set's jamo on digits and symbols are just those keys.

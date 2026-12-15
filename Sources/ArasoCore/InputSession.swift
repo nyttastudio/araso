@@ -864,6 +864,9 @@ public final class InputSession {
             // Cycle from what the user sees.
             let shown = forced ?? pinned ?? previewLanguage ?? decide(partial: true).language
             let next = shown.next(for: keys, japanese: japaneseEnabled, korean: koreanEnabled, splits: engineSplits(keys))
+            // The only reading there is (English, with Korean and Japanese off): nothing changed, so
+            // nothing is corrected, and a word remembered for where Korean is on stays so.
+            guard next != shown else { return true }
             forced = next
             pinned = nil
             forcedByUser = true

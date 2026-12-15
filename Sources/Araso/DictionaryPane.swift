@@ -330,7 +330,7 @@ struct EntrySheet: View {
                 Text(L("Comes out as")).font(.system(size: 12, weight: .semibold)).foregroundStyle(Seam.ink2)
                 ForEach(choices, id: \.self) { choice in
                     ReadingOption(language: choice, reading: keys.isEmpty ? "–" : UserDictionary.reading(keys, as: choice),
-                                  particle: choice == language && app == nil && !keys.isEmpty ? Self.withParticle(keys, as: choice) : nil,
+                                  particle: choice == language && app == nil && !keys.isEmpty && (choice == .japanese || koreanHere) ? Self.withParticle(keys, as: choice) : nil,
                                   chosen: choice == language) { language = choice }
                 }
             }

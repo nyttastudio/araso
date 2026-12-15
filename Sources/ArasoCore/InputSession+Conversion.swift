@@ -140,7 +140,10 @@ extension InputSession {
     /// よろ), unless the user taught Araso otherwise for these keys. English shortcuts are left
     /// to the engine: "go" may be one, and still be ご in a Japanese sentence.
     func shortcutReading(partial: Bool) -> (language: Language, text: String)? {
-        guard !replacements.isEmpty, !keys.isEmpty, engine.rememberedLanguage(keys, app: app) == nil else { return nil }
+        guard !replacements.isEmpty, !keys.isEmpty else { return nil }
+        // One remembered as Korean is no reading with Korean off, as in `DictionaryEngine.decide`.
+        let remembered = engine.rememberedLanguage(keys, app: app)
+        guard remembered == nil || (!koreanEnabled && (remembered == .korean || remembered == .mixed)) else { return nil }
         if koreanEnabled, let hangul = hangul(), replacements[hangul] != nil { return (.korean, hangul) }
         if japaneseEnabled {
             let kana = RomajiComposer.compose(keys, partial: partial)
