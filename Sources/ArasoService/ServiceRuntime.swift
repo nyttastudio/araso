@@ -156,7 +156,8 @@ public final class ServiceRuntime {
         let session = InputSession(engine: engine, policies: AppPolicies.load(),
                                    converter: converter,
                                    japaneseEnabled: settings.japanese, liveConversion: settings.liveConversion,
-                                   returnConfirmsOnly: settings.returnConfirmsOnly, fixSlips: settings.fixSlips)
+                                   returnConfirmsOnly: settings.returnConfirmsOnly, fixSlips: settings.fixSlips,
+                                   koreanEnabled: settings.korean)
         session.replacements = replacements.entries
         session.fullWidthDigits = settings.fullWidthDigits
         session.fullWidthSpace = settings.fullWidthSpace
@@ -217,10 +218,11 @@ public final class ServiceRuntime {
             if let keys = request.keys, !keys.isEmpty {
                 // As a session in that app decides: a word remembered as Japanese where it is off is
                 // decided again without what was learned (InputSession.decide).
-                let japanese = AppPolicies.load().policy(for: request.app).japanese(default: settings.japanese)
-                var decision = engine.decide(keys, context: DecisionContext(app: request.app, japanese: japanese))
+                let policy = AppPolicies.load().policy(for: request.app)
+                let japanese = policy.japanese(default: settings.japanese), korean = policy.korean(default: settings.korean)
+                var decision = engine.decide(keys, context: DecisionContext(app: request.app, japanese: japanese, korean: korean))
                 if decision.language == .japanese, !japanese {
-                    decision = engine.base.decide(keys, context: DecisionContext(app: request.app, japanese: false))
+                    decision = engine.base.decide(keys, context: DecisionContext(app: request.app, japanese: false, korean: korean))
                 }
                 response.decision = TraceInfo(keys: keys, previous: nil, language: decision.language.rawValue,
                                               confidence: decision.confidence, output: decision.output,
@@ -229,11 +231,13 @@ public final class ServiceRuntime {
         case .readings:
             response = ServiceResponse()
             let keys = request.keys ?? ""
-            // Japanese where the entry applies: its app, or some app when it is for every app.
+            // Japanese and Korean where the entry applies: its app, or some app when it is for every app.
             let policies = AppPolicies.load()
             let japanese = request.app.map { policies.policy(for: $0).japanese(default: settings.japanese) }
                 ?? policies.japaneseUsed(default: settings.japanese)
-            let languages: [Language] = keys.isEmpty ? [] : Language.english.cycle(for: keys, japanese: japanese)
+            let korean = request.app.map { policies.policy(for: $0).korean(default: settings.korean) }
+                ?? policies.koreanUsed(default: settings.korean)
+            let languages: [Language] = keys.isEmpty ? [] : Language.english.cycle(for: keys, japanese: japanese, korean: korean)
             response.choices = languages.map { Choice(language: $0.rawValue, text: UserDictionary.reading(keys, as: $0)) }
         case .shortcut:
             response = ServiceResponse()
@@ -568,11 +572,14 @@ public final class ServiceRuntime {
                 enabled: policy.enabled, indent: 2)
             add("app.hold", L("Hold the Word After Space or Punctuation"), on: policy.holdSpace,
                 enabled: policy.enabled, indent: 2)
+            add("app.korean", L("Korean Input in This App"), on: policy.korean(default: settings.korean),
+                enabled: policy.enabled, indent: 2)
             add("app.japanese", L("Japanese Input in This App"), on: policy.japanese(default: settings.japanese),
                 enabled: policy.enabled, indent: 2)
             if listed { add("app.remove", L("Use Default Settings in This App"), indent: 1) }
             items.append(.line)
         }
+        add("korean", L("Korean Input"), on: settings.korean)
         add("japanese", L("Japanese Input"), on: settings.japanese)
         // Also where only an app has Japanese on.
         add("live", L("Live Conversion"), on: settings.liveConversion, enabled: japaneseLoaded, indent: 1)
@@ -616,6 +623,9 @@ public final class ServiceRuntime {
         case "app.strict": updatePolicy(app) { $0.conversionThreshold = AppPolicy.strictThreshold }
         case "app.escape": updatePolicy(app) { if $0.switchKeys.remove(.escape) == nil { $0.switchKeys.insert(.escape) } }
         case "app.hold": updatePolicy(app) { $0.holdSpace.toggle() }
+        case "app.korean":
+            let koreanOn = settings.korean
+            updatePolicy(app) { $0.korean = $0.korean(default: koreanOn) == koreanOn ? !koreanOn : nil }
         case "app.japanese":
             let japaneseOn = settings.japanese
             // Back to what the settings say: the app follows them again.
@@ -627,6 +637,7 @@ public final class ServiceRuntime {
             try? policies.save()
             apply(settings)
             changedFiles = true
+        case "korean": update { $0.korean.toggle() }
         case "japanese": update { $0.japanese.toggle() }
         case "live": update { $0.liveConversion.toggle() }
         case "undo":

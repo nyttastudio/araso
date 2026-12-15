@@ -96,14 +96,14 @@ public struct ParticleSplitter: Sendable {
     }
 
     /// The best split of `keys`, if it beats reading the whole token as one language.
-    /// Japanese particles only with `japaneseOn`.
-    public func split(_ keys: String, japaneseOn: Bool, previousLanguage: Language? = nil) -> Split? {
-        scored(keys, japaneseOn: japaneseOn, previousLanguage: previousLanguage)
+    /// Japanese particles only with `japaneseOn`, Korean particles and words only with `koreanOn`.
+    public func split(_ keys: String, japaneseOn: Bool, koreanOn: Bool = true, previousLanguage: Language? = nil) -> Split? {
+        scored(keys, japaneseOn: japaneseOn, koreanOn: koreanOn, previousLanguage: previousLanguage)
             .flatMap { $0.lead >= weights.margin ? $0.split : nil }
     }
 
     /// The best split and how far it leads the best whole-token reading (for tuning).
-    public func scored(_ keys: String, japaneseOn: Bool, previousLanguage: Language? = nil) -> (split: Split, lead: Double, detail: String)? {
+    public func scored(_ keys: String, japaneseOn: Bool, koreanOn: Bool = true, previousLanguage: Language? = nil) -> (split: Split, lead: Double, detail: String)? {
         let chars = Array(keys)
         let n = chars.count
         guard n >= 3, !english.isKnownWord(keys) else { return nil }
@@ -132,7 +132,7 @@ public struct ParticleSplitter: Sendable {
             let score = (w + particle - weights.switchCost) / Double(n)
             if best.map({ score > $0.score }) ?? true { best = (split, score) }
         }
-        for start in 2..<n {
+        for start in 2..<(koreanOn ? n : 2) {
             let tail = String(chars[start...])
             guard tail.first.map(DubeolsikLayout.startsSyllable) == true,
                   let composed = HangulComposer.compose(keys: tail), composed.strayJamo.isEmpty,
@@ -152,10 +152,13 @@ public struct ParticleSplitter: Sendable {
             }
         }
         let wholeRomaji = RomajiComposer.compose(keys)
-        let wholeHangul = HangulComposer.compose(keys: keys)
-        let (w, word) = englishThenKoreanWord(chars, keys: keys, wholeRomaji: wholeRomaji, wholeHangul: wholeHangul)
+        let wholeHangul = koreanOn ? HangulComposer.compose(keys: keys) : nil
+        var w = -Double.infinity, word: (word: MixedWord, score: Double)?
+        if koreanOn {
+            (w, word) = englishThenKoreanWord(chars, keys: keys, wholeRomaji: wholeRomaji, wholeHangul: wholeHangul)
+        }
         guard best != nil || word != nil else { return nil }
-        let k = acronymFront ? -.infinity : koreanScore(keys, composed: wholeHangul)
+        let k = acronymFront || !koreanOn ? -.infinity : koreanScore(keys, composed: wholeHangul)
         let e = english.averageLogProbability(keys) - weights.unknownWord / Double(n)
         let commonLongEnglishFront: Bool
         if case .japanese(let enFront, _)? = best?.split, enFront.count >= 5, english.isCommonWord(enFront) {

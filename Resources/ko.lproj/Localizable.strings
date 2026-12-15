@@ -70,6 +70,7 @@
 "What you type never leaves this Mac: deciding words and converting kanji both happen here." = "친 내용은 이 Mac 밖으로 나가지 않습니다. 단어 판단과 한자 변환 모두 이 Mac에서 합니다.";
 
 /* 입력 메뉴 */
+"Korean Input" = "한국어 입력";
 "Japanese Input" = "일본어 입력";
 "Live Conversion" = "라이브 변환";
 "%@ — App Settings" = "%@ — 앱별 설정";
@@ -78,6 +79,7 @@
 "Conversion: Normal" = "변환 기준: 보통";
 "Conversion: Strict" = "변환 기준: 엄격하게";
 "Hold the Word After Space or Punctuation" = "Space·문장부호 뒤에도 단어 유지";
+"Korean Input in This App" = "이 앱에서 한국어 입력";
 "Japanese Input in This App" = "이 앱에서 일본어 입력";
 "Esc Switches Language" = "Esc로 언어 바꾸기";
 "Use Default Settings in This App" = "이 앱에서 기본 설정 따르기";
@@ -257,13 +259,15 @@
 "MIT, with open source notices for the data it uses." = "MIT 라이선스입니다. 쓰는 데이터의 오픈 소스 고지도 함께 있습니다.";
 "Open Notices" = "고지 열기";
 "Update" = "업데이트";
-"Korean · English" = "한국어 · 영어";
+"Off: no word is taken as Korean." = "끄면 어떤 단어도 한국어로 판단하지 않습니다.";
 "Always on" = "항상 켜짐";
 "Layouts" = "자판";
 "Hangul" = "한글";
 "English letters" = "영문";
 "Romaji" = "로마자";
 "Used with Japanese on." = "일본어를 켜면 씁니다.";
+"Used with Korean on." = "한국어를 켜면 씁니다.";
+"Off: no word here is taken as Korean. On: Korean here even when it is off under Languages." = "끔: 이 앱에서는 어떤 단어도 한국어로 판단하지 않습니다. 켬: 언어 탭에서 한국어를 꺼 두어도 이 앱에서는 한국어를 씁니다.";
 "3-set types jamo on the digit and symbol keys too; a number on its own stays a number." = "세벌식은 숫자·기호 키로도 자모를 칩니다. 숫자만 친 것은 숫자로 둡니다.";
 "Same as English (%@)" = "영문과 같게 (%@)";
 "2-set" = "두벌식";

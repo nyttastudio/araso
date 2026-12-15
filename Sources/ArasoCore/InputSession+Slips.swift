@@ -11,14 +11,14 @@ extension InputSession {
     func slipFix(previous: Language?) -> SlipGuesser.Guess? {
         // Keys after text already in, with no boundary (the rest of a word split mid-word, 토마수 +
         // mgksxp), are a piece of a word: one slip from a word they aren't.
-        guard fixSlips, forced == nil, pinned == nil, !inURLRun, !capsWord,
+        guard fixSlips, koreanEnabled, forced == nil, pinned == nil, !inURLRun, !capsWord,
               !(runKnown && runText.last.map { $0.isLetter || $0.isNumber } == true),
               policy.conversionThreshold < AppPolicy.strictThreshold, currentLanguage() != .japanese,
               shortcutReading(partial: false) == nil,
               engine.rememberedLanguage(keys, app: app) == nil, engine.correctedOnce(keys, app: app) == nil,
               let guess = Self.slipGuesser.autoFix(keys, afterKorean: previous == .korean || previous == nil),
               engine.decide(guess.keys, context: DecisionContext(previousLanguage: previous, app: app,
-                                                                 japanese: japaneseEnabled)).language == .korean
+                                                                 japanese: japaneseEnabled, korean: koreanEnabled)).language == .korean
         else { return nil }
         return guess
     }
@@ -46,7 +46,7 @@ extension InputSession {
     /// Whether a long press of the switch key has a word to guess at, for the wave drawn while it
     /// is held.
     public var canGuess: Bool {
-        KoreanLayout.current == .dubeolsik && fixing == nil && conversion == nil && !inVimNormalMode
+        koreanEnabled && KoreanLayout.current == .dubeolsik && fixing == nil && conversion == nil && !inVimNormalMode
             && (!keys.isEmpty || lastCommit != nil)
     }
 

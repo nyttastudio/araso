@@ -145,7 +145,7 @@ public final class SplittingEngine: DecisionEngine, @unchecked Sendable {
         // word: beautywo is beauty + を, not beau + 쇼재.
         let splitContext = context.previousLanguage?.sentenceLanguage == .korean
             || context.earlierLanguage?.sentenceLanguage == .korean ? Language.korean : context.previousLanguage?.sentenceLanguage
-        switch particles.split(keys, japaneseOn: japanese != nil && context.japanese,
+        switch particles.split(keys, japaneseOn: japanese != nil && context.japanese, koreanOn: context.korean,
                                previousLanguage: splitContext) {
         case .korean(let mixed)?:
             return Decision(language: .mixed, confidence: Self.confidence, output: mixed.text,
@@ -155,7 +155,7 @@ public final class SplittingEngine: DecisionEngine, @unchecked Sendable {
                             explanation: "split \(word)+\(particle)")
         case nil: break
         }
-        if let mixed = MixedWord.splitSingleLetter(keys), !english.isKnownWord(keys), !particles.readsAsKorean(keys) {
+        if context.korean, let mixed = MixedWord.splitSingleLetter(keys), !english.isKnownWord(keys), !particles.readsAsKorean(keys) {
             return Decision(language: .mixed, confidence: Self.confidence, output: mixed.text,
                             explanation: "split \(mixed.english)+\(mixed.korean)")
         }
@@ -168,7 +168,7 @@ public final class SplittingEngine: DecisionEngine, @unchecked Sendable {
     /// after the last of them (mp3를, k8s에); not a Japanese phrase, clean romaji throughout
     /// (ra-men, kyou3ji).
     func decideJoined(_ keys: String, context: DecisionContext) -> Decision? {
-        guard !KoreanLayout.current.isSebeolsik, keys.first?.isLetter == true,
+        guard !(context.korean && KoreanLayout.current.isSebeolsik), keys.first?.isLetter == true,
               keys.contains(where: Self.joinsWord) else { return nil }
         let base = base.decide(keys, context: context)
         // An English word before the mark keeps it English, as it did before the mark joined it
@@ -192,7 +192,7 @@ public final class SplittingEngine: DecisionEngine, @unchecked Sendable {
             guard piece.letters else { output += piece.text; continue }
             let beforeDigit = pieces.indices.contains(index + 1) && pieces[index + 1].text.first?.isNumber == true
             let afterDigit = index > 0 && pieces[index - 1].text.last?.isNumber == true
-            if readsAsKoreanPiece(piece.text, beforeDigit: beforeDigit, afterDigit: afterDigit,
+            if context.korean, readsAsKoreanPiece(piece.text, beforeDigit: beforeDigit, afterDigit: afterDigit,
                                   afterEnglish: previous == .english, atEnd: index == pieces.count - 1) {
                 output += HangulComposer.composeRuns(piece.text)
                 languages.insert(.korean)
@@ -200,7 +200,7 @@ public final class SplittingEngine: DecisionEngine, @unchecked Sendable {
                 // Only as sure as the letters alone are (as the word without the digit would go in),
                 // so a Strict app keeps an unsure one English.
                 if index == 0 { confidence = min(confidence, self.base.decide(piece.text, context: context).confidence) }
-            } else if index > 0, index == pieces.count - 1, let (front, particle) = particle(after: piece.text) {
+            } else if context.korean, index > 0, index == pieces.count - 1, let (front, particle) = particle(after: piece.text) {
                 // A particle ending the word after the last digit or mark, or one letter on (mp3 + 를,
                 // k8s + 에: sdp; not mp3fmf-1); not an English word there (merry-go: not 해, heh-heh: not
                 // 도), nor more of one (mani-pedi).

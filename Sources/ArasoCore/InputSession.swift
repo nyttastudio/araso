@@ -307,6 +307,13 @@ public final class InputSession {
     /// Japanese in the app typed into (`AppPolicy.japanese`, else the Languages tab), picked again
     /// on `activate`. Off, the engine is asked without Japanese, as with it off everywhere.
     public var japaneseEnabled: Bool { policy.japanese(default: japaneseDefault) }
+    /// Korean as the Languages tab sets it, and in the app typed into (`AppPolicy.korean`), as for
+    /// Japanese. Off, nothing reads as Korean: the engine, the switch key's readings, the typo
+    /// guesses, 3-set's digit and symbol keys.
+    public let koreanDefault: Bool
+    public var koreanEnabled: Bool { policy.korean(default: koreanDefault) }
+    /// 3-set is the layout Korean is typed on, and Korean is on.
+    var typesSebeolsik: Bool { koreanEnabled && KoreanLayout.current.isSebeolsik }
     public internal(set) var keys = ""
     public internal(set) var app: String?
     public internal(set) var policy = AppPolicy.standard
@@ -514,12 +521,13 @@ public final class InputSession {
 
     public init(engine: DictionaryEngine, policies: AppPolicies = AppPolicies(),
                 converter: JapaneseConverter? = nil, japaneseEnabled: Bool = false, liveConversion: Bool = false,
-                returnConfirmsOnly: Bool = true, fixSlips: Bool = false) {
+                returnConfirmsOnly: Bool = true, fixSlips: Bool = false, koreanEnabled: Bool = true) {
         self.engine = engine
         self.policies = policies
         policy = policies.defaultPolicy
         japaneseConverter = converter
         japaneseDefault = japaneseEnabled
+        koreanDefault = koreanEnabled
         self.liveConversion = liveConversion
         self.returnConfirmsOnly = returnConfirmsOnly
         self.fixSlips = fixSlips
@@ -597,7 +605,7 @@ public final class InputSession {
     /// (갔 is kf2, 밥 starts on ;); elsewhere it is the symbol. Not in a URL or path, though the
     /// word itself doesn't make one: 밝 is ;f@, not an address.
     private func printableContinuesWord(_ ch: Character, _ client: TextClient) -> Bool {
-        heldBoundary == nil && (keys.isEmpty || !inURLRun)
+        typesSebeolsik && heldBoundary == nil && (keys.isEmpty || !inURLRun)
             && KoreanLayout.current.continuesWord(keys, with: ch, afterDigit: afterDigit, knows: KoreanModel.shared.knowsSyllableIncludingRare)
             && !Self.hasURLMarker(run(client))
     }
@@ -638,7 +646,7 @@ public final class InputSession {
         if fixing != nil, key == .guess { return true } // guesses are for the word just committed, not a fix
         if fixing != nil { return handleFixing(key, client: client) } // ⇧Space confirms it first, as any key
         if guessing != nil, let handled = handleGuessing(key, client: client) { return handled }
-        if key == .guess { return openGuesses(client) }
+        if key == .guess { return koreanEnabled ? openGuesses(client) : true } // only Korean words are guessed
         if key == .shiftSpace {
             // With nothing being typed, the other width: full-width unless Space already types that.
             guard keys.isEmpty, conversion == nil, japaneseEnabled, policy.fullWidth else {
@@ -660,7 +668,7 @@ public final class InputSession {
         // On 3-set a key with a digit or symbol there (⇧B ?, ⇧/ !, ⇧L 3, [ () types it right after
         // a Korean word and after the symbols that follow one; anywhere else it is QWERTY's (Bob),
         // also after Hangul with stray jamo (kgb, 그ㅜ), which isn't a word.
-        if let typed = key.character, let symbol = Sebeolsik.symbol(for: typed), KoreanLayout.current.isSebeolsik,
+        if let typed = key.character, let symbol = Sebeolsik.symbol(for: typed), typesSebeolsik,
            !inURLRun, keys.isEmpty ? inKoreanSymbols
                : heldBoundary.map { $0 != " " && currentLanguage() == .korean } ?? (currentLanguage() == .korean && readsAsKoreanWord()) {
             if heldBoundary != nil { commit(client: client) } // the held word and its symbol go in, then this one
@@ -774,7 +782,7 @@ public final class InputSession {
             if heldBoundary != nil { commit(client: client) } // the held word goes in with its boundary; a new word starts
             // A symbol on its own is confirmed by the next word, which is judged by itself.
             if !keys.isEmpty, keys.allSatisfy({ RomajiComposer.symbols[$0] != nil }),
-               !(KoreanLayout.current.isSebeolsik && keys.allSatisfy({ Sebeolsik.jamo(for: $0) != nil })) {
+               !(typesSebeolsik && keys.allSatisfy({ Sebeolsik.jamo(for: $0) != nil })) {
                 commit(client: client) // (3-set's ; is ㅂ, a word on its way)
             }
             if keys.isEmpty { // a new word
@@ -855,7 +863,7 @@ public final class InputSession {
             }
             // Cycle from what the user sees.
             let shown = forced ?? pinned ?? previewLanguage ?? decide(partial: true).language
-            let next = shown.next(for: keys, japanese: japaneseEnabled, splits: engineSplits(keys))
+            let next = shown.next(for: keys, japanese: japaneseEnabled, korean: koreanEnabled, splits: engineSplits(keys))
             forced = next
             pinned = nil
             forcedByUser = true
@@ -865,7 +873,7 @@ public final class InputSession {
             updatePreview(client)
             readings = readings(of: keys, as: next, decided: committedLanguage()) { _, language in self.rendering(as: language) }
             // Numbered, a digit picking one, except on 3-set, whose digit keys are jamo of the word.
-            readings?.numbered = !KoreanLayout.current.isSebeolsik
+            readings?.numbered = !typesSebeolsik
             return true
 
         case .printable(let ch):
@@ -946,7 +954,7 @@ public final class InputSession {
                     if forced == nil { pinned = language }
                     heldBoundary = ch
                     updatePreview(client)
-                    afterKoreanSymbol = KoreanLayout.current.isSebeolsik && language.sentenceLanguage == .korean
+                    afterKoreanSymbol = typesSebeolsik && language.sentenceLanguage == .korean
                         && ch != " " && !inURLRun
                     return true
                 }
@@ -972,7 +980,7 @@ public final class InputSession {
                 fixedSlip = text
             }
             noteRun(text + String(ch))
-            afterKoreanSymbol = KoreanLayout.current.isSebeolsik && language.sentenceLanguage == .korean
+            afterKoreanSymbol = typesSebeolsik && language.sentenceLanguage == .korean
                 && ch != " " && !inURLRun
             return false
 

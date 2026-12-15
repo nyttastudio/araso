@@ -101,10 +101,11 @@ case "--split":
     }
     exit(0)
 case "--decide":
-    // Optional: --decide --japanese [offset]
+    // Optional: --decide --japanese [offset]. ARASO_KOREAN=0: with Korean off.
     let withJapanese = args.count > 1 && args[1] == "--japanese"
     // Experiments: ARASO_KO_SOURCE=tiers|corpus|max, ARASO_KO_OFFSET=<double>
     let env = ProcessInfo.processInfo.environment
+    let withKorean = env["ARASO_KOREAN"] != "0"
     let korean = env["ARASO_KO_SOURCE"].flatMap(KoreanModel.Source.init(rawValue:)).map(KoreanModel.init(source:)) ?? .shared
     let heuristic = HeuristicEngine(korean: korean,
                                     japanese: withJapanese ? JapaneseModel.shared : nil)
@@ -128,11 +129,11 @@ case "--decide":
         let earlier = fields.count > 2 ? Language(rawValue: fields[2]) : nil
         var start = DispatchTime.now().uptimeNanoseconds
         if timing {
-            _ = engine.decide(fields[0], context: DecisionContext(previousLanguage: previous, earlierLanguage: earlier, partial: true))
+            _ = engine.decide(fields[0], context: DecisionContext(previousLanguage: previous, earlierLanguage: earlier, partial: true, korean: withKorean))
             times.append(Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6)
             start = DispatchTime.now().uptimeNanoseconds
         }
-        let d = engine.decide(fields[0], context: DecisionContext(previousLanguage: previous, earlierLanguage: earlier))
+        let d = engine.decide(fields[0], context: DecisionContext(previousLanguage: previous, earlierLanguage: earlier, korean: withKorean))
         if timing { finals.append(Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6) }
         print("\(fields[0])\t\(d.language.rawValue)\t\(String(format: "%.4f", d.confidence))\t\(d.output)\t\(d.explanation)\t\(d.runnerUp?.rawValue ?? "")"
               + (timing ? String(format: "\t%.2fms\t%.2fms", times.last!, finals.last!) : ""))
@@ -150,8 +151,10 @@ case "--type":
     // what ends up in the field, as typed. ARASO_THRESHOLD=0.97: as in a Strict app.
     // ARASO_CAPS_LOCK=1: typed with Caps Lock on (the keys as Shift alone types them), and the
     // keys passed on go in in capitals, as macOS types them. ARASO_FIX_SLIPS=1: with `fixSlips` on.
+    // ARASO_KOREAN=0: with Korean off.
     let withJapanese = args.count > 1 && args[1] == "--japanese"
     let capsLock = ProcessInfo.processInfo.environment["ARASO_CAPS_LOCK"] == "1"
+    let withKorean = ProcessInfo.processInfo.environment["ARASO_KOREAN"] != "0"
     let fixSlips = ProcessInfo.processInfo.environment["ARASO_FIX_SLIPS"] == "1"
     let heuristic = HeuristicEngine(japanese: withJapanese ? JapaneseModel.shared : nil)
     let threshold = ProcessInfo.processInfo.environment["ARASO_THRESHOLD"].flatMap(Double.init)
@@ -161,7 +164,7 @@ case "--type":
                                     storeURL: FileManager.default.temporaryDirectory.appendingPathComponent("araso-type-\(UUID().uuidString).json"))
         while let keys = readLine() {
             let field = PlainTextField()
-            let session = InputSession(engine: engine, policies: policies, japaneseEnabled: withJapanese, fixSlips: fixSlips)
+            let session = InputSession(engine: engine, policies: policies, japaneseEnabled: withJapanese, fixSlips: fixSlips, koreanEnabled: withKorean)
             for ch in keys + " " {
                 let handled = session.handle(ch.isLetter ? .letter(ch) : .printable(ch), client: field, capsLock: capsLock)
                 if !handled { field.insertText(capsLock ? String(ch).uppercased() : String(ch), replacing: nil) } // the app types keys passed on

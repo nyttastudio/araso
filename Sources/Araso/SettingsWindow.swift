@@ -180,6 +180,8 @@ final class SettingsModel: ObservableObject {
     @Published private(set) var apps: [AppRow] = []
     /// Japanese on under Languages or in an app of its own: its options apply then.
     var japaneseUsed: Bool { settings.japanese || apps.contains { $0.entry.japanese == true } }
+    /// Korean the same way: its layout and typo fixes apply then.
+    var koreanUsed: Bool { settings.korean || apps.contains { $0.entry.korean == true } }
     /// dictionary.json: the user's words first, then learned ones, each by keys.
     @Published private(set) var entries: [UserDictionary.Entry] = []
 
@@ -601,7 +603,10 @@ private struct GeneralPane: View {
                               detail: L("Off: keys go to the app as typed, as with the ABC layout. Apps can differ, under Apps."),
                               isOn: Binding(get: { model.defaultPolicy.enabled },
                                             set: { value in model.setDefault { $0.enabled = value } }))
-                SeamRow(title: L("Korean · English")) {
+                SeamToggleRow(title: L("Korean"),
+                              detail: L("Off: no word is taken as Korean."),
+                              isOn: binding(\.korean))
+                SeamRow(title: L("English")) {
                     Text(L("Always on")).font(.system(size: 13)).foregroundStyle(Seam.ink3)
                 }
                 SeamToggleRow(title: L("Japanese"),
@@ -611,7 +616,8 @@ private struct GeneralPane: View {
             // The layouts together: each language reads every key through its own.
             SeamCard(title: L("Layouts")) {
                 SeamRow(title: L("Hangul"),
-                        detail: L("3-set types jamo on the digit and symbol keys too; a number on its own stays a number.")) {
+                        detail: model.koreanUsed ? L("3-set types jamo on the digit and symbol keys too; a number on its own stays a number.")
+                            : L("Used with Korean on.")) {
                     Picker(L("Hangul"), selection: Binding(get: { model.settings.koreanLayout },
                                                            set: { model.set(\.koreanLayout, $0) })) {
                         Text(L("2-set")).tag(KoreanLayout.dubeolsik)
@@ -620,6 +626,7 @@ private struct GeneralPane: View {
                     }
                     .labelsHidden()
                     .fixedSize()
+                    .disabled(!model.koreanUsed)
                 }
                 SeamRow(title: L("English letters")) {
                     Picker(L("English letters"), selection: Binding(get: { model.settings.latinLayout },
@@ -1021,6 +1028,7 @@ private struct AppRowView: View {
         var own: [(name: String, value: String)] = []
         if let value = row.entry.enabled { own.append((L("Convert words"), value ? L("On") : L("Off"))) }
         if let value = row.entry.conversionThreshold { own.append((L("Conversion"), Strictness.name(value))) }
+        if let value = row.entry.korean { own.append((L("Korean"), value ? L("On") : L("Off"))) }
         if let value = row.entry.japanese { own.append((L("Japanese"), value ? L("On") : L("Off"))) }
         // What applies, not only what the entry names: 0.1.8's escapeToApp changes the default's keys.
         let keys = row.entry.applied(to: defaultPolicy).switchKeys
@@ -1089,7 +1097,15 @@ private struct AppRowView: View {
                                 model.setEntry(for: row.id) { $0.conversionThreshold = value }
                             }
                         }
-                        // The default is the Languages tab's Japanese: an app can have it on or off whatever that says.
+                        // The default is the Languages tab's Korean and Japanese: an app can have each on or off whatever that says.
+                        Field(title: L("Korean"), inherited: row.entry.korean == nil) {
+                            FieldMenu(own: row.entry.korean.map { $0 ? L("On") : L("Off") },
+                                      inherited: model.settings.korean ? L("On") : L("Off"),
+                                      choices: [(L("On"), true), (L("Off"), false)]) { value in
+                                model.setEntry(for: row.id) { $0.korean = value }
+                            }
+                        }
+                        .help(L("Off: no word here is taken as Korean. On: Korean here even when it is off under Languages."))
                         Field(title: L("Japanese"), inherited: row.entry.japanese == nil) {
                             FieldMenu(own: row.entry.japanese.map { $0 ? L("On") : L("Off") },
                                       inherited: model.settings.japanese ? L("On") : L("Off"),

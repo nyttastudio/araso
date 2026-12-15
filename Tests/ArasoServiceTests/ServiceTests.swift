@@ -802,6 +802,48 @@ final class Harness {
         #expect(h.runtime.handle(request).choices?.contains { $0.language == "japanese" } == false)
     }
 
+    /// The menu's Korean switches: this app's, back to following the settings, then the settings'.
+    @Test func menuTurnsKoreanOff() throws {
+        let h = try Harness()
+        var select = ServiceRequest(op: .menuSelect, client: h.client)
+        select.item = "app.korean"
+        _ = h.send(select)
+        #expect(AppPolicies.load().overrides["notepad.exe"]?.korean == false)
+        var menu = h.send(ServiceRequest(op: .menu, client: h.client)).reply.menu ?? []
+        #expect(menu.first { $0.id == "app.korean" }?.checked == false)
+        #expect(menu.first { $0.id == "korean" }?.checked == true)
+        h.type("dkssud ")
+        #expect(h.document.text == "dkssud ")
+        _ = h.send(select)
+        #expect(AppPolicies.load().overrides["notepad.exe"]?.korean == nil)
+        select.item = "korean"
+        _ = h.send(select)
+        #expect(!Settings.load().korean)
+        menu = h.send(ServiceRequest(op: .menu, client: h.client)).reply.menu ?? []
+        #expect(menu.first { $0.id == "app.korean" }?.checked == false)
+    }
+
+    /// Korean off in the settings, on in one app: typing, the dictionary editor and what the
+    /// settings window reads follow it.
+    @Test func koreanOffInTheSettings() throws {
+        let h = try Harness(settings: #"{ "korean": false }"#, apps: #"{ "talk.exe": { "korean": true } }"#)
+        h.type("dkssud ")
+        #expect(h.document.text == "dkssud ")
+        var request = ServiceRequest(op: .readings)
+        request.keys = "dkssud"
+        request.app = "code.exe"
+        #expect(h.runtime.handle(request).choices?.contains { $0.language == "korean" } == false)
+        request.app = "talk.exe"
+        #expect(h.runtime.handle(request).choices?.contains { $0.language == "korean" } == true)
+        request.op = .decide
+        #expect(h.runtime.handle(request).decision?.language == "korean")
+        request.app = "code.exe"
+        #expect(h.runtime.handle(request).decision?.language == "english")
+        let model = h.runtime.model()
+        #expect(!model.settings.korean)
+        #expect(model.apps.first { $0.app == "talk.exe" }?.policy.korean == true)
+    }
+
     /// The dictionary editor's preview decides as a session in the app would.
     @Test func decideFollowsTheAppsJapanese() throws {
         let h = try Harness(settings: #"{ "japanese": true }"#, apps: #"{ "code.exe": { "japanese": false } }"#)

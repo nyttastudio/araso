@@ -7,6 +7,10 @@ import Foundation
 /// A missing file or key means the default, and so does a value of the wrong type; unknown keys
 /// are ignored (and kept on save). A file that isn't JSON is set aside as settings.json.unreadable.
 public struct Settings: Codable, Equatable, Sendable {
+    /// Korean is one of the languages a word is decided between. Off, no word reads as Korean, a
+    /// particle or Korean word after English included. English has no setting: it is the keys as typed,
+    /// what a word is when nothing else reads it.
+    public var korean: Bool = true
     /// Detect romaji Japanese and convert it (kana preview, Space for kanji).
     public var japanese: Bool = false
     /// With Japanese on: show (and commit) the top kanji candidate while typing, like macOS
@@ -50,7 +54,9 @@ public struct Settings: Codable, Equatable, Sendable {
                 returnConfirmsOnly: Bool = true, checkForUpdates: Bool = true, japaneseEngine: String = "apple",
                 fullWidthDigits: Bool = false, fullWidthSpace: Bool = false, latinLayout: LatinLayout = .qwerty,
                 koreanLayout: KoreanLayout = .dubeolsik, japaneseLayout: LatinLayout? = nil,
-                displayLanguage: String? = nil, fixSlips: Bool = false, zSymbols: Bool = false) {
+                displayLanguage: String? = nil, fixSlips: Bool = false, zSymbols: Bool = false,
+                korean: Bool = true) {
+        self.korean = korean
         self.displayLanguage = displayLanguage
         self.zSymbols = zSymbols
         self.fixSlips = fixSlips
@@ -73,6 +79,7 @@ public struct Settings: Codable, Equatable, Sendable {
         func value<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T {
             ((try? c.decodeIfPresent(T.self, forKey: key)) ?? nil) ?? fallback
         }
+        korean = value(.korean, true)
         japanese = value(.japanese, false)
         liveConversion = value(.liveConversion, false)
         let legacy = try? decoder.container(keyedBy: LegacyKeys.self)

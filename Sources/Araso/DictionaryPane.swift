@@ -282,11 +282,11 @@ struct EntrySheet: View {
         return nil
     }
 
-    /// The readings the keys have: Korean when they make Hangul, Japanese when it's on where the
-    /// entry applies (its app, or some app for an entry for every app) and they make kana.
+    /// The readings the keys have: Korean when they make Hangul, Japanese when they make kana, each
+    /// when it's on where the entry applies (its app, or some app for an entry for every app).
     private var choices: [Language] {
         var choices: [Language] = [.english]
-        if !keys.isEmpty, HangulComposer.compose(keys: keys) != nil { choices.append(.korean) }
+        if koreanHere || language == .korean, !keys.isEmpty, HangulComposer.compose(keys: keys) != nil { choices.append(.korean) }
         if japaneseHere || language == .japanese, !keys.isEmpty,
            RomajiComposer.compose(keys).strayLetters == 0 { choices.append(.japanese) }
         return choices
@@ -297,6 +297,13 @@ struct EntrySheet: View {
         let policies = AppPolicies.load()
         return app.map { policies.policy(for: $0).japanese(default: model.settings.japanese) }
             ?? policies.japaneseUsed(default: model.settings.japanese)
+    }
+
+    /// Korean, the same way.
+    private var koreanHere: Bool {
+        let policies = AppPolicies.load()
+        return app.map { policies.policy(for: $0).korean(default: model.settings.korean) }
+            ?? policies.koreanUsed(default: model.settings.korean)
     }
 
     /// Apps set in apps.json and the ones running, by name.
@@ -353,10 +360,11 @@ struct EntrySheet: View {
         .onChange(of: keys) { _ in
             if !choices.contains(language) { language = .english }
         }
-        // A new entry moved to an app without Japanese doesn't keep a Japanese reading; an entry
+        // A new entry moved to an app without Japanese (or Korean) doesn't keep that reading; an entry
         // being edited keeps the one it has.
         .onChange(of: app) { _ in
             if original == nil, language == .japanese, !japaneseHere { language = .english }
+            if original == nil, language == .korean, !koreanHere { language = .english }
         }
     }
 

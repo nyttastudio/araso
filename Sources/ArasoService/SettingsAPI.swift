@@ -20,6 +20,8 @@ public struct SettingsModel: Codable, Equatable, Sendable {
         public var fullWidth: Bool
         /// Japanese in this app whatever the Languages setting says; nil (left out) follows it.
         public var japanese: Bool?
+        /// Korean in this app, the same way.
+        public var korean: Bool?
 
         init(_ policy: AppPolicy) {
             enabled = policy.enabled
@@ -28,11 +30,12 @@ public struct SettingsModel: Codable, Equatable, Sendable {
             holdSpace = policy.holdSpace
             fullWidth = policy.fullWidth
             japanese = policy.japanese
+            korean = policy.korean
         }
 
         var policy: AppPolicy {
             AppPolicy(enabled: enabled, conversionThreshold: conversionThreshold, switchKeys: Set(switchKeys),
-                      holdSpace: holdSpace, fullWidth: fullWidth, japanese: japanese)
+                      holdSpace: holdSpace, fullWidth: fullWidth, japanese: japanese, korean: korean)
         }
     }
 

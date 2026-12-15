@@ -79,7 +79,7 @@ extension InputSession {
     /// utf-8 whole). So does a single letter shown as a jamo (h2o, l10n: not ㅗ2お). Not in Japanese,
     /// whose marks are its own (`belongsToJapanesePhrase`), nor on 3-set, whose digit keys are jamo.
     func keepsInWord(_ ch: Character) -> Bool {
-        guard SplittingEngine.joinsWord(ch), !KoreanLayout.current.isSebeolsik, keys.first?.isLetter == true else { return false }
+        guard SplittingEngine.joinsWord(ch), !typesSebeolsik, keys.first?.isLetter == true else { return false }
         if keys.count == 1, forced == nil { return true }
         switch forced ?? pinned ?? previewLanguage {
         case .english?, .korean?, .mixed?: return true
@@ -114,7 +114,7 @@ extension InputSession {
         guard forced == nil, ch == "-" || ch == "'", previewLanguage == .english,
               !EnglishModel.shared.isKnownWord(keys),
               RomajiComposer.compose(keys, partial: true).strayLetters == 0 else { return false }
-        let context = DecisionContext(previousLanguage: previousLanguage, earlierLanguage: earlierLanguage, partial: true, app: app, japanese: japaneseEnabled)
+        let context = DecisionContext(previousLanguage: previousLanguage, earlierLanguage: earlierLanguage, partial: true, app: app, japanese: japaneseEnabled, korean: koreanEnabled)
         return engine.decide(keys + String(ch), context: context).language == .japanese
     }
 
@@ -128,7 +128,7 @@ extension InputSession {
         let front = String(keys.dropLast())
         let composed = RomajiComposer.compose(front)
         guard composed.strayLetters == 0, composed.morae >= Self.zMarkMinimumMorae else { return false }
-        let context = DecisionContext(previousLanguage: previousLanguage, earlierLanguage: earlierLanguage, partial: false, app: app, japanese: japaneseEnabled)
+        let context = DecisionContext(previousLanguage: previousLanguage, earlierLanguage: earlierLanguage, partial: false, app: app, japanese: japaneseEnabled, korean: koreanEnabled)
         return engine.decide(front, context: context).language == .japanese
     }
 
@@ -141,7 +141,7 @@ extension InputSession {
     /// to the engine: "go" may be one, and still be ご in a Japanese sentence.
     func shortcutReading(partial: Bool) -> (language: Language, text: String)? {
         guard !replacements.isEmpty, !keys.isEmpty, engine.rememberedLanguage(keys, app: app) == nil else { return nil }
-        if let hangul = hangul(), replacements[hangul] != nil { return (.korean, hangul) }
+        if koreanEnabled, let hangul = hangul(), replacements[hangul] != nil { return (.korean, hangul) }
         if japaneseEnabled {
             let kana = RomajiComposer.compose(keys, partial: partial)
             if kana.isClean, replacements[kana.text] != nil { return (.japanese, kana.text) }

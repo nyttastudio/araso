@@ -444,7 +444,10 @@ public final class DictionaryEngine: DecisionEngine, @unchecked Sendable {
     }
 
     public func decide(_ keys: String, context: DecisionContext) -> Decision {
-        let entry = lock.withLock { self.entry(for: keys, app: context.app) }
+        var entry = lock.withLock { self.entry(for: keys, app: context.app) }
+        // Remembered as Korean, or English with a Korean particle: no reading with Korean off, so the
+        // engine decides. The entry stays for where Korean is on.
+        if !context.korean, entry?.language == .korean || entry?.language == .mixed { entry = nil }
         if let entry, entry.wins, let language = entry.language {
             // Rendered by the base engine: this engine's own render(.mixed) would ask it to
             // decide the keys again, find them in the dictionary, and so on without end.
@@ -455,7 +458,7 @@ public final class DictionaryEngine: DecisionEngine, @unchecked Sendable {
             decision.rememberedKeys = keys
             return decision
         }
-        if let split = withParticle(keys, japanese: context.japanese) { return split }
+        if let split = withParticle(keys, japanese: context.japanese, korean: context.korean) { return split }
         var context = context
         if let entry, entry.strength == .weak { context.nudge = entry.language }
         return base.decide(keys, context: context)
@@ -469,8 +472,8 @@ public final class DictionaryEngine: DecisionEngine, @unchecked Sendable {
     /// capitals (so + が is そが), and doesn't split keys that read as a Korean word or one with
     /// a particle (sha + 들을 is 놈들을) or as clean romaji (toki + は is ときは). The same
     /// confidence as the engine's own splits, so a Strict app splits too. Japanese particles only
-    /// with `japanese` (off in an app that turns Japanese off).
-    func withParticle(_ keys: String, japanese: Bool = true) -> Decision? {
+    /// with `japanese` (off in an app that turns Japanese off), Korean ones with `korean`.
+    func withParticle(_ keys: String, japanese: Bool = true, korean: Bool = true) -> Decision? {
         let japaneseParticles = japaneseParticles && japanese
         guard keys.count >= 3, !english.isKnownWord(keys) else { return nil }
         let chars = Array(keys)
@@ -485,14 +488,14 @@ public final class DictionaryEngine: DecisionEngine, @unchecked Sendable {
             let how = (word.source == .user ? "added " : "learned ") + word.keys + "+particle"
             switch language {
             case .korean:
-                guard let front = HangulComposer.compose(keys: word.keys), front.strayJamo.isEmpty,
+                guard korean, let front = HangulComposer.compose(keys: word.keys), front.strayJamo.isEmpty,
                       let particle = Self.koreanParticle(tail), let last = front.text.last,
                       MixedWord.finalSound(of: last).flatMap({ MixedWord.particleAgrees(particle, final: $0) }) != false
                 else { continue }
                 return remembered(Decision(language: .korean, confidence: SplittingEngine.confidence, output: front.text + particle, explanation: how), front.text, word.keys)
             case .english:
                 guard word.keys.count >= 3 || word.keys.contains(where: \.isUppercase) else { continue }
-                if let particle = Self.koreanParticle(tail), !readsAsKoreanWord(keys) {
+                if korean, let particle = Self.koreanParticle(tail), !readsAsKoreanWord(keys) {
                     let mixed = MixedWord(english: word.keys, koreanKeys: tail, korean: particle)
                     return remembered(Decision(language: .mixed, confidence: SplittingEngine.confidence, output: mixed.text, explanation: how), word.keys, word.keys)
                 }
@@ -545,10 +548,11 @@ public final class DictionaryEngine: DecisionEngine, @unchecked Sendable {
     /// the word corrected once, learned for good (the second time), or forgotten (switched back
     /// to Araso's own reading, which drops a remembered word in one go); nil when it taught
     /// nothing (back to the engine's choice with nothing learned, a word added by hand, keys too long).
+    /// `korean`: whether Korean is on where they were typed, for Araso's own reading of them.
     @discardableResult
-    public func learn(_ keys: String, as language: Language, engineChoice: Language? = nil) -> Learning? {
-        let shown = engineChoice ?? decide(keys, context: DecisionContext()).language
-        let own = ownDecision(keys, context: DecisionContext()).language
+    public func learn(_ keys: String, as language: Language, engineChoice: Language? = nil, korean: Bool = true) -> Learning? {
+        let shown = engineChoice ?? decide(keys, context: DecisionContext(korean: korean)).language
+        let own = ownDecision(keys, context: DecisionContext(korean: korean)).language
         let day = today()
         var learning: Learning?
         persist(lock.withLock {
