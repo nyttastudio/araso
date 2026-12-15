@@ -242,10 +242,14 @@ public final class ServiceRuntime {
             let shortcut = PauseKey.Shortcut(keyCode: code, modifiers: KeyMapper.modifiers(key), key: name)
             response.shortcut = shortcut
             response.shortcutName = KeyMapper.shortcutName(shortcut, on: platform)
-            switch shortcut.problem(switchKeys: AppPolicies.load().defaultPolicy.switchKeys) {
+            response.switchKey = SwitchKey(shortcut)
+            let problem = request.switching == true ? shortcut.switchProblem(pauseKey: Settings.load().pauseKey)
+                : shortcut.problem(switchKeys: AppPolicies.load().defaultPolicy.switchKeys)
+            switch problem {
             case .types?: response.problem = "types"
             case .arasos?: response.problem = "arasos"
             case .switchKey?: response.problem = "switchKey"
+            case .pauseKey?: response.problem = "pauseKey"
             case nil: break
             }
         case .vim:
@@ -406,7 +410,11 @@ public final class ServiceRuntime {
             return true
         }
         if key.vk == KeyMapper.vkHanja {
-            guard settings.pauseKey == .tap(.rightCommand) else { return false }
+            guard settings.pauseKey == .tap(.rightCommand) else {
+                guard session.policy.switchKeys.contains(.rightCommand), !session.inVimNormalMode else { return false }
+                _ = session.handle(.cycle, client: field)
+                return true
+            }
             togglePause(session, field, ui: &ui)
             return true
         }
@@ -415,7 +423,7 @@ public final class ServiceRuntime {
             togglePause(session, field, ui: &ui)
             return true
         }
-        let sessionKey = KeyMapper.sessionKey(key, policy: session.policy)
+        let sessionKey = KeyMapper.sessionKey(key, policy: session.policy, inVimNormalMode: session.inVimNormalMode)
         let handled = session.handle(sessionKey, client: field)
         if !handled { replaceShortcut(after: sessionKey, field: field, session: session) }
         // The settings window's Try Typing shows how each word was decided; only there.
@@ -444,11 +452,15 @@ public final class ServiceRuntime {
         if key.vk == KeyMapper.vkHangul {
             return session.policy.switchKeys.contains(.rightOption) && !session.inVimNormalMode
         }
-        if key.vk == KeyMapper.vkHanja { return settings.pauseKey == .tap(.rightCommand) }
+        if key.vk == KeyMapper.vkHanja {
+            return settings.pauseKey == .tap(.rightCommand)
+                || (session.policy.switchKeys.contains(.rightCommand) && !session.inVimNormalMode)
+        }
         if case .shortcut(let shortcut) = settings.pauseKey, let code = KeyMapper.macKeyCode(key),
            shortcut.matches(keyCode: code, modifiers: KeyMapper.modifiers(key)) { return true }
-        let sessionKey = KeyMapper.sessionKey(key, policy: session.policy)
-        if sessionKey == .cycle { return true }
+        let sessionKey = KeyMapper.sessionKey(key, policy: session.policy, inVimNormalMode: session.inVimNormalMode)
+        // Paused, or with Araso off here, a switch key is the app's.
+        if sessionKey == .cycle { return session.policy.enabled && !session.paused }
         if session.paused || session.inVimNormalMode { return false }
         switch sessionKey {
         case .letter, .printable, .shiftSpace:

@@ -91,6 +91,25 @@ expect "and right after the word" "dkssud "
 field; xdotool key Control_R; xdotool type --delay 80 "dkssud "; xdotool key Control_R; xdotool type --delay 80 "dkssud "
 expect "the right Ctrl tap pauses" "dkssud 안녕 "
 
+# Switch keys of one's own (#140): Ctrl+J, F5 and the right Super tap, Ctrl+J not reaching the app.
+cat > "$HOME/.config/araso/apps.json" <<'APPS'
+{ "*": { "switchKeys": ["rightControl", { "keyCode": 38, "modifiers": ["command"], "key": "J" },
+                        { "keyCode": 96, "modifiers": [], "key": "F5" }] } }
+APPS
+field; xdotool type --delay 80 "dkssud"; xdotool key ctrl+j; xdotool type --delay 80 " "
+expect "a recorded Ctrl+J switches the word" "dkssud "
+field; xdotool type --delay 80 "dkssud "; xdotool key F5
+expect "a recorded F5, right after the word" "dkssud "
+field; xdotool type --delay 80 "dkssud"; xdotool key Super_R; xdotool type --delay 80 " "
+expect "the right Super tap" "dkssud "
+field; xdotool type --delay 80 "dkssud"; xdotool key Alt_R; xdotool type --delay 80 " "
+expect "a switch key not chosen does nothing" "안녕 "
+araso-settings --settings keys >/tmp/settings.log 2>&1 &
+settings_pid=$!
+sleep $((3 + slow)); import -window root "$shots/linux-keys.png"
+kill "$settings_pid" 2>/dev/null
+rm -f "$HOME/.config/araso/apps.json"; reload
+
 # A word earlier in the line: the caret moved into it, the switch key, → over the next word, Return.
 field; xdotool type --delay 80 "dkssud gktpdy dlTek "; xdotool key --delay 80 Left Left Left Left Left
 xdotool key Alt_R; sleep 0.3; xdotool key --delay 150 Right Return; xdotool type --delay 80 "hello "

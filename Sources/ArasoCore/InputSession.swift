@@ -1029,15 +1029,18 @@ public final class InputSession {
     /// the input method either), so the run is read again from the field. Returns whether a word
     /// went in: the caller redraws the strip only then, or a ⌘ that changed nothing would start the
     /// learned capsule over. With `heldWordOnly` false, a fix in progress is confirmed too.
+    /// `switching`: the ⌘ may be a switch key's (`AppPolicy.commandSwitches`), so the word being
+    /// typed only goes in as Return confirms it, the word just committed, which the switch key then
+    /// changes. Not a held word or a conversion, which go in as before any shortcut.
     @discardableResult
-    public func commandPressed(client: TextClient, heldWordOnly: Bool) -> Bool {
+    public func commandPressed(client: TextClient, heldWordOnly: Bool, switching: Bool = false) -> Bool {
         if heldWordOnly, heldBoundary == nil { return false }
         guard !keys.isEmpty || conversion != nil || fixing != nil || guessing?.marked == true else { return false }
         readings = nil // as on any key: the strip is synced right after this
         learned = nil
         guesses = nil
         fixedSlip = nil
-        commit(client: client)
+        if !switching || keys.isEmpty || conversion != nil || fixing != nil || !confirmTyped(client) { commit(client: client) }
         previousLanguage = nil
         resetRun()
         return true

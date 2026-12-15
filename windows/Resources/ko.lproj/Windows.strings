@@ -11,6 +11,7 @@
 "Tap the right Shift on its own. Apps ignore it, so nothing else happens." = "오른쪽 Shift만 눌렀다 뗍니다. 앱은 이 키를 무시하므로 다른 일이 생기지 않습니다.";
 "Quick, but some apps also see the Esc and may close a dialog or clear the input." = "빠르지만, 어떤 앱은 그 Esc도 받아서 대화상자를 닫거나 입력을 지울 수 있습니다.";
 "A right Alt or Shift tap with other modifiers is left to what it's bound to." = "다른 modifier와 함께 누른 오른쪽 Alt·Shift는 받지 않고, 원래 하던 일에 맡깁니다.";
+"Tap the right Ctrl on its own. Apps ignore it, so nothing else happens." = "오른쪽 Ctrl만 눌렀다 뗍니다. 앱은 이 키를 무시하므로 다른 일이 생기지 않습니다.";
 
 /* 일시정지 */
 "Right Ctrl tap" = "오른쪽 Ctrl 단독";

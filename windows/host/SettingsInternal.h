@@ -56,7 +56,8 @@ struct SwitchKeyInfo {
     const char *name;
     const char *note;
 };
-extern const SwitchKeyInfo kSwitchKeys[5];
+constexpr size_t kSwitchKeyCount = 6;
+extern const SwitchKeyInfo kSwitchKeys[kSwitchKeyCount];
 
 constexpr UINT kRebuild = WM_APP + 10;
 constexpr UINT kReleaseChecked = WM_APP + 11;
@@ -73,8 +74,11 @@ void ChangeSettings(const std::function<void(Json &)> &edit);
 void ChangeDefault(const std::function<void(Json &)> &edit);
 Json AppEntry(const std::string &app);
 void ChangeApp(const std::string &app, const std::function<void(Json &)> &edit);
-bool HasKey(const Json &keys, const std::string &id);
-Json WithKey(const Json &keys, const std::string &id, bool on);
+/// `key` is a named switch key's id or a recorded shortcut, as `switchKeys` lists them.
+bool HasKey(const Json &keys, const Json &key);
+Json WithKey(const Json &keys, const Json &key, bool on);
+/// A recorded shortcut's name: Ctrl+Alt+P.
+std::wstring ShortcutName(const Json &shortcut);
 std::wstring KeyNames(const Json &keys);
 
 // Layout

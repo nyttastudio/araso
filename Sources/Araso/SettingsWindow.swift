@@ -704,8 +704,7 @@ private struct GeneralPane: View {
 private struct KeysPane: View {
     @ObservedObject var model: SettingsModel
     @State private var showInfo = false
-    /// Why the key just typed for the pause shortcut can't be one, under the row's description.
-    @State private var pauseProblem: String?
+    @StateObject private var pauseRecorder = ShortcutRecorder()
 
     private func binding(_ key: WritableKeyPath<ArasoCore.Settings, Bool>) -> Binding<Bool> {
         Binding(get: { model.settings[keyPath: key] }, set: { model.set(key, $0) })
@@ -737,6 +736,9 @@ private struct KeysPane: View {
                     KeycapToggles(selection: model.defaultPolicy.switchKeys, taken: model.settings.pauseKey.switchKey) { key, on in
                         model.setDefault { if on { $0.switchKeys.insert(key) } else { $0.switchKeys.remove(key) } }
                     }
+                    RecordedSwitchKeys(selection: model.defaultPolicy.switchKeys, pauseKey: model.settings.pauseKey) { key, on in
+                        model.setDefault { if on { $0.switchKeys.insert(key) } else { $0.switchKeys.remove(key) } }
+                    }
                     SwitchKeysStatus(keys: model.defaultPolicy.switchKeys)
                 }
                 .padding(.horizontal, 16).padding(.vertical, 14)
@@ -760,17 +762,14 @@ private struct KeysPane: View {
                                  detail: L("Keys go through as typed in that text field, for hjkl in terminal programs. Press it again to resume."))
                         Spacer(minLength: 8)
                         PauseKeyPicker(selection: model.settings.pauseKey, switchKeys: model.defaultPolicy.switchKeys,
-                                       problem: $pauseProblem) {
+                                       recorder: pauseRecorder) {
                             model.set(\.pauseKey, $0)
                         }
                     }
-                    if let pauseProblem {
-                        Label(pauseProblem, systemImage: "exclamationmark.triangle.fill")
-                            .font(.system(size: 12)).foregroundStyle(Seam.warning)
-                    }
+                    if let problem = pauseRecorder.problem { RecorderProblem(text: problem) }
                 }
                 .padding(.horizontal, 16).padding(.vertical, 12)
-                .animation(.snappy(duration: 0.2), value: pauseProblem)
+                .animation(.snappy(duration: 0.2), value: pauseRecorder.problem)
             }
         }
     }
@@ -782,22 +781,19 @@ private struct PauseKeyPicker: View {
     let selection: PauseKey
     /// The default's switch keys, which can't pause too.
     let switchKeys: Set<SwitchKey>
-    @Binding var problem: String?
+    @ObservedObject var recorder: ShortcutRecorder
     let set: (PauseKey) -> Void
-    @State private var monitor: Any?
-
-    private static let width: CGFloat = 150
 
     var body: some View {
         Group {
-            if monitor != nil {
-                Recorder(problem: problem != nil) { stopRecording() }
+            if recorder.recording {
+                RecorderField(problem: recorder.problem != nil) { recorder.stop() }
             } else {
                 Menu {
                     choice(L("Off"), .off)
                     Divider()
                     ForEach(PauseKey.Tap.allCases, id: \.self) { tap in
-                        let taken = tap.switchKey.map(switchKeys.contains) ?? false
+                        let taken = switchKeys.contains(tap.switchKey)
                         // A disabled item can't show a tooltip: the reason goes in its title.
                         choice(taken ? L("%@ — switches languages", PauseKey.tap(tap).title) : PauseKey.tap(tap).title, .tap(tap))
                             .disabled(taken)
@@ -813,77 +809,23 @@ private struct PauseKeyPicker: View {
                 .fixedSize()
             }
         }
-        .onDisappear { stopRecording() }
-    }
-
-    /// Where a shortcut is being typed: a field with the focus ring, as macOS's own recorders.
-    private struct Recorder: View {
-        let problem: Bool
-        let cancel: () -> Void
-
-        var body: some View {
-            let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
-            HStack(spacing: 4) {
-                Text(L("Type a shortcut"))
-                    .foregroundStyle(problem ? Seam.warning : Seam.ink3)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-                Button(action: cancel) { Image(systemName: "xmark.circle.fill") }
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(.secondary)
-                    .help(L("Cancel (Esc)"))
-                    .accessibilityLabel(L("Cancel"))
-            }
-            .padding(.leading, 8).padding(.trailing, 4)
-            .frame(width: PauseKeyPicker.width, height: 22)
-            .background(shape.fill(Seam.card))
-            .overlay(shape.strokeBorder(problem ? Seam.warning : Seam.blue, lineWidth: 2))
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(L("Type a shortcut"))
-        }
+        .onDisappear { recorder.stop() }
     }
 
     private func choice(_ title: String, _ key: PauseKey) -> some View {
-        Toggle(title, isOn: Binding(get: { selection == key }, set: { if $0 { problem = nil; set(key) } }))
+        Toggle(title, isOn: Binding(get: { selection == key }, set: { if $0 { set(key) } }))
     }
 
     /// The next key typed in this window becomes the shortcut; Esc alone cancels.
     private func record() {
-        problem = nil
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            let modifiers = KeyModifiers(event.modifierFlags)
-            if event.keyCode == 53, modifiers.isEmpty {
-                stopRecording()
-                return nil
-            }
-            let shortcut = PauseKey.Shortcut(keyCode: event.keyCode, modifiers: modifiers, key: Self.keyName(event))
+        recorder.start(check: { shortcut in
             switch shortcut.problem(switchKeys: switchKeys) {
-            case .types?: problem = L("Add ⌘, ⌃ or ⌥: without one the key types. F-keys can go alone.")
-            case .arasos?: problem = L("%@ types hiragana or katakana.", shortcut.display)
-            case .switchKey?: problem = L("%@ switches a word's language. Turn that off first.", shortcut.display)
-            case nil:
-                problem = nil
-                set(.shortcut(shortcut))
-                stopRecording()
+            case .types?: return L("Add ⌘, ⌃ or ⌥: without one the key types. F-keys can go alone.")
+            case .arasos?: return L("%@ types hiragana or katakana.", shortcut.display)
+            case .switchKey?, .pauseKey?: return L("%@ switches a word's language. Turn that off first.", shortcut.display)
+            case nil: return nil
             }
-            return nil
-        }
-    }
-
-    private func stopRecording() {
-        if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = nil
-        problem = nil
-    }
-
-    /// The key as printed on it: "P", "F5", "Space", "←".
-    private static func keyName(_ event: NSEvent) -> String {
-        if let index = PauseKey.Shortcut.functionKeys.firstIndex(of: event.keyCode) { return "F\(index + 1)" }
-        let named: [UInt16: String] = [49: "Space", 36: "↩", 76: "⌤", 48: "⇥", 51: "⌫", 117: "⌦", 53: "⎋",
-                                       123: "←", 124: "→", 125: "↓", 126: "↑",
-                                       115: "↖", 119: "↘", 116: "⇞", 121: "⇟"]
-        if let name = named[event.keyCode] { return name }
-        return event.charactersIgnoringModifiers?.uppercased() ?? "#\(event.keyCode)"
+        }, done: set)
     }
 }
 
@@ -897,7 +839,7 @@ private struct SwitchKeysStatus: View {
             if keys.isEmpty {
                 Label(L("Nothing switches a word's language."), systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(Seam.warning)
-            } else if keys.count == SwitchKey.allCases.count {
+            } else if keys.isSuperset(of: SwitchKey.offered) {
                 Text(L("All of these switch languages."))
                     .foregroundStyle(Seam.ink2)
             } else {
@@ -918,7 +860,7 @@ private struct SwitchKeysInfo: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(L("Which key to choose")).font(.system(size: 14, weight: .bold)).foregroundStyle(Seam.ink)
             // Keycap and line side by side: stacked, the popover ran past the window's top.
-            ForEach(SwitchKey.allCases, id: \.self) { key in
+            ForEach(SwitchKey.choices(chosen), id: \.self) { key in
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     Keycap(key: key, on: chosen.contains(key))
                         .frame(width: 118, alignment: .leading)
@@ -1099,7 +1041,7 @@ private struct AppRowView: View {
                         }
                         .help(L("Off: words here are Korean or English only, as with Japanese off. On: Japanese here even when it is off under Languages."))
                         Field(title: L("Switch keys"), inherited: row.entry.switchKeys == nil && row.entry.applied(to: defaultPolicy).switchKeys == defaultPolicy.switchKeys) {
-                            SwitchKeysMenu(own: row.entry.switchKeys, taken: model.settings.pauseKey.switchKey,
+                            SwitchKeysMenu(own: row.entry.switchKeys, pauseKey: model.settings.pauseKey,
                                            effective: row.entry.applied(to: defaultPolicy).switchKeys,
                                            inherited: defaultPolicy.switchKeys) { value in
                                 model.setEntry(for: row.id) { entry in
@@ -1194,30 +1136,46 @@ private struct FieldMenu<Value>: View {
 /// changed one key at a time (the first change starts from what the app has now).
 private struct SwitchKeysMenu: View {
     let own: Set<SwitchKey>?
-    /// Taken by the pause key: can't be turned on.
-    let taken: SwitchKey?
+    let pauseKey: PauseKey
     let effective: Set<SwitchKey>
     let inherited: Set<SwitchKey>
     let set: (Set<SwitchKey>?) -> Void
+    @StateObject private var recorder = ShortcutRecorder()
 
     private var followsDefault: Bool { own == nil && effective == inherited }
 
+    private func change(_ key: SwitchKey, on: Bool) {
+        var keys = own ?? effective
+        if on { keys.insert(key) } else { keys.remove(key) }
+        set(keys)
+    }
+
     var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if recorder.recording {
+                RecorderField(problem: recorder.problem != nil) { recorder.stop() }
+            } else {
+                menu
+            }
+            if let problem = recorder.problem { RecorderProblem(text: problem) } else if let own { SystemShortcutNote(keys: own) }
+        }
+        .onDisappear { recorder.stop() }
+    }
+
+    private var menu: some View {
         Menu {
             // Checked while the app follows the default; choosing it drops the app's own keys,
             // and 0.1.8's escapeToApp, which makes `effective` differ with no keys of its own.
             Toggle(L("Default (%@)", SwitchKey.names(inherited)),
                    isOn: Binding(get: { followsDefault }, set: { if $0 { set(nil) } }))
             Divider()
-            ForEach(SwitchKey.allCases, id: \.self) { key in
-                Toggle(key.displayName, isOn: Binding(
-                    get: { (own ?? effective).contains(key) },
-                    set: { on in
-                        var keys = own ?? effective
-                        if on { keys.insert(key) } else { keys.remove(key) }
-                        set(keys)
-                    }))
-                    .disabled(key == taken && !(own ?? effective).contains(key))
+            ForEach(SwitchKey.choices(own ?? effective, inherited), id: \.self) { key in
+                Toggle(key.displayName, isOn: Binding(get: { (own ?? effective).contains(key) }, set: { change(key, on: $0) }))
+                    .disabled(key == pauseKey.switchKey && !(own ?? effective).contains(key))
+            }
+            Divider()
+            Button(L("Choose Your Own…")) {
+                recorder.startSwitchKey(pauseKey: pauseKey) { change($0, on: true) }
             }
         } label: {
             // A menu's label shows only text.

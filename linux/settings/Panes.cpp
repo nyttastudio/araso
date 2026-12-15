@@ -158,17 +158,82 @@ void BuildLanguages() {
 
 // MARK: - Keys
 
+/// Asks for a shortcut: as `pauseKey` stores it, or with `switching` as `switchKeys` does. Null when
+/// canceled.
+static Json RecordShortcut(bool switching) {
+    QDialog dialog(g.window);
+    dialog.setWindowTitle(T("Type a shortcut"));
+    auto *column = new QVBoxLayout(&dialog);
+    auto *field = new KeyField;
+    field->setText(T("Type a shortcut"));
+    auto *hint = new QLabel(T("Add Ctrl, Alt or Super: without one the key types. F-keys can go alone.") + " " +
+                            T("Press Esc to cancel."));
+    hint->setWordWrap(true);
+    column->addWidget(field);
+    column->addWidget(hint);
+    Json chosen;
+    field->pressed = [&](QKeyEvent *event) {
+        int key = event->key();
+        if (key == Qt::Key_Shift || key == Qt::Key_Control || key == Qt::Key_Alt || key == Qt::Key_Meta ||
+            key == Qt::Key_Super_L || key == Qt::Key_Super_R || key == Qt::Key_AltGr) return;
+        auto modifiers = event->modifiers();
+        if (key == Qt::Key_Escape && !(modifiers & (Qt::ShiftModifier | Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier))) {
+            dialog.reject();
+            return;
+        }
+        // The key as the addon would see it: its keycode and keysym, the modifiers held.
+        fcitx::KeyStates states;
+        if (modifiers & Qt::ShiftModifier) states |= fcitx::KeyState::Shift;
+        if (modifiers & Qt::ControlModifier) states |= fcitx::KeyState::Ctrl;
+        if (modifiers & Qt::AltModifier) states |= fcitx::KeyState::Alt;
+        if (modifiers & Qt::MetaModifier) states |= fcitx::KeyState::Super;
+        fcitx::Key pressed(static_cast<fcitx::KeySym>(event->nativeVirtualKey()), states,
+                           static_cast<int>(event->nativeScanCode()));
+        Json request = Json::object();
+        request.set("op", "shortcut");
+        if (switching) request.set("switching", true);
+        request.set("key", WindowsKey(pressed));
+        Json answer = Request(request);
+        QString name = Q(answer["shortcutName"].asString());
+        std::string problem = answer["problem"].asString();
+        field->setText(name);
+        if (!answer["shortcut"].isObject()) return;
+        if (problem == "types") {
+            hint->setText(T("Add Ctrl, Alt or Super: without one the key types. F-keys can go alone."));
+        } else if (problem == "arasos") {
+            hint->setText(T("%@ types hiragana or katakana.", {name.toStdString()}));
+        } else if (problem == "switchKey") {
+            hint->setText(T("%@ switches a word's language. Turn that off first.", {name.toStdString()}));
+        } else if (problem == "pauseKey") {
+            hint->setText(T("This key pauses. Choose another pause key first."));
+        } else {
+            chosen = answer[switching ? "switchKey" : "shortcut"];
+            dialog.accept();
+        }
+    };
+    field->setFocus();
+    dialog.resize(380, 160);
+    return dialog.exec() == QDialog::Accepted ? chosen : Json();
+}
+
+/// The shortcuts recorded in `keys` or, for an app, in the default: one check box each.
+static void RecordedKeys(const Json &keys, const Json &inherited, const std::function<void(const Json &, bool)> &set, int indent) {
+    Json all = keys;
+    for (const Json &key : inherited.items()) if (!HasKey(all, key)) all.push(key);
+    for (const Json &key : all.items()) {
+        if (!key.isObject()) continue;
+        Check(ShortcutName(key), HasKey(keys, key), true, [set, key](bool on) { set(key, on); }, indent);
+    }
+}
+
 void BuildKeys() {
     const Json &settings = g.model["settings"];
     const Json &policy = g.model["defaultPolicy"];
     const Json &keys = policy["switchKeys"];
     const Json &pause = settings["pauseKey"];
     // The switch key the pause key takes, if any: the two are never chosen together.
-    std::string taken;
-    if (pause.isString()) {
-        if (pause.asString() == "rightOption") taken = "rightOption";
-        if (pause.asString() == "rightShift") taken = "rightShift";
-    } else if (pause.isObject() && pause["keyCode"].asInt() == 49 && pause["modifiers"].size() == 1 &&
+    std::string taken = pause.isString() ? pause.asString() : "";
+    if (pause.isObject() && pause["keyCode"].asInt() == 49 && pause["modifiers"].size() == 1 &&
                pause["modifiers"][0].asString() == "option") {
         taken = "optionSpace";
     }
@@ -182,8 +247,17 @@ void BuildKeys() {
         });
         Note(taken == id ? T("This key pauses. Choose another pause key first.") : T(info.note), 20);
     }
+    auto set = [](const Json &key, bool on) {
+        ChangeDefault([key, on](Json &p) { p.set("switchKeys", WithKey(p["switchKeys"], key, on)); });
+    };
+    RecordedKeys(keys, Json::array(), set, 0);
+    Push(T("Choose Your Own…"), [set] {
+        Json key = RecordShortcut(true);
+        if (!key.isNull()) set(key, true);
+    });
     if (KeyNames(keys).isEmpty()) Note(T("Nothing switches a word's language."));
-    else if (keys.size() == 5) Note(T("All of these switch languages."));
+    else if (std::all_of(std::begin(kSwitchKeys), std::end(kSwitchKeys),
+                         [&](const SwitchKeyInfo &info) { return HasKey(keys, info.id); })) Note(T("All of these switch languages."));
     else Note(T("The keys not chosen go to the app as usual."));
     Note(T("A right Alt or Shift tap with other modifiers is left to what it's bound to."));
 
@@ -208,79 +282,25 @@ void BuildKeys() {
     QStringList items = {T("Off"), T("Right Ctrl tap (한자 on Korean keyboards)"), T("Right Alt tap"), T("Right Shift tap"),
                          T("Right Super tap")};
     const char *taps[] = {"off", "rightCommand", "rightOption", "rightShift", "rightControl"};
-    for (int k = 2; k <= 3; k++) {
+    for (int k = 1; k <= 4 && k < static_cast<int>(items.size()); k++) {
         if (HasKey(keys, taps[k])) items[k] = T("%@ — switches languages", {items[k].toStdString()});
     }
     int selected = 0;
     if (pause.isString()) {
         for (int k = 0; k < 5; k++) if (pause.asString() == taps[k]) selected = k;
     } else if (pause.isObject()) {
-        QString name;
-        for (const Json &modifier : pause["modifiers"].items()) {
-            std::string m = modifier.asString();
-            name += m == "command" ? "Ctrl+" : m == "option" ? "Alt+" : m == "shift" ? "Shift+" : "Super+";
-        }
-        items << name + Q(pause["key"].asString());
+        items << ShortcutName(pause);
         selected = items.size() - 1;
     }
     Combo(T("Pause"), items, selected, true, [taps, selected](int index) {
         if (index < 0 || index > 4 || index == selected) return;
         std::string tap = taps[index];
+        if (HasKey(g.model["defaultPolicy"]["switchKeys"], tap)) { Rebuild(); return; } // it says so in the list
         ChangeSettings([tap](Json &s) { s.set("pauseKey", tap); });
     });
     Push(T("Record Shortcut…"), [] {
-        QDialog dialog(g.window);
-        dialog.setWindowTitle(T("Type a shortcut"));
-        auto *column = new QVBoxLayout(&dialog);
-        auto *field = new KeyField;
-        field->setText(T("Type a shortcut"));
-        auto *hint = new QLabel(T("Add Ctrl, Alt or Super: without one the key types. F-keys can go alone.") + " " +
-                                T("Press Esc to cancel."));
-        hint->setWordWrap(true);
-        column->addWidget(field);
-        column->addWidget(hint);
-        Json chosen;
-        field->pressed = [&](QKeyEvent *event) {
-            int key = event->key();
-            if (key == Qt::Key_Shift || key == Qt::Key_Control || key == Qt::Key_Alt || key == Qt::Key_Meta ||
-                key == Qt::Key_Super_L || key == Qt::Key_Super_R || key == Qt::Key_AltGr) return;
-            auto modifiers = event->modifiers();
-            if (key == Qt::Key_Escape && !(modifiers & (Qt::ShiftModifier | Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier))) {
-                dialog.reject();
-                return;
-            }
-            // The key as the addon would see it: its keycode and keysym, the modifiers held.
-            fcitx::KeyStates states;
-            if (modifiers & Qt::ShiftModifier) states |= fcitx::KeyState::Shift;
-            if (modifiers & Qt::ControlModifier) states |= fcitx::KeyState::Ctrl;
-            if (modifiers & Qt::AltModifier) states |= fcitx::KeyState::Alt;
-            if (modifiers & Qt::MetaModifier) states |= fcitx::KeyState::Super;
-            fcitx::Key pressed(static_cast<fcitx::KeySym>(event->nativeVirtualKey()), states,
-                               static_cast<int>(event->nativeScanCode()));
-            Json request = Json::object();
-            request.set("op", "shortcut");
-            request.set("key", WindowsKey(pressed));
-            Json answer = Request(request);
-            QString name = Q(answer["shortcutName"].asString());
-            std::string problem = answer["problem"].asString();
-            field->setText(name);
-            if (!answer["shortcut"].isObject()) return;
-            if (problem == "types") {
-                hint->setText(T("Add Ctrl, Alt or Super: without one the key types. F-keys can go alone."));
-            } else if (problem == "arasos") {
-                hint->setText(T("%@ types hiragana or katakana.", {name.toStdString()}));
-            } else if (problem == "switchKey") {
-                hint->setText(T("%@ switches a word's language. Turn that off first.", {name.toStdString()}));
-            } else {
-                chosen = answer["shortcut"];
-                dialog.accept();
-            }
-        };
-        field->setFocus();
-        dialog.resize(380, 160);
-        if (dialog.exec() == QDialog::Accepted && chosen.isObject()) {
-            ChangeSettings([chosen](Json &s) { s.set("pauseKey", chosen); });
-        }
+        Json chosen = RecordShortcut(false);
+        if (chosen.isObject()) ChangeSettings([chosen](Json &s) { s.set("pauseKey", chosen); });
     });
     Note(T("Keys go through as typed in that text field, for hjkl in terminal programs. Press it again to resume."));
 }
@@ -450,6 +470,14 @@ void BuildApps() {
                 ChangeApp(app, [id, on](Json &e) { e.set("switchKeys", WithKey(e["switchKeys"], id, on)); });
             }, 180);
         }
+        auto set = [app](const Json &key, bool on) {
+            ChangeApp(app, [key, on](Json &e) { e.set("switchKeys", WithKey(e["switchKeys"], key, on)); });
+        };
+        RecordedKeys(own, policy["switchKeys"], set, 180);
+        Push(T("Choose Your Own…"), [set] {
+            Json key = RecordShortcut(true);
+            if (!key.isNull()) set(key, true);
+        });
     }
 }
 

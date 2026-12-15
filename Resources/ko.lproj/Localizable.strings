@@ -156,6 +156,13 @@
 "Right %@ tap" = "오른쪽 %@ 단독";
 "Record Shortcut…" = "단축키 기록…";
 "Type a shortcut" = "단축키를 누르세요";
+"Choose Your Own…" = "직접 지정…";
+"A shortcut, an F-key, or the right ⌘ or ⌃ tapped alone." = "단축키나 F 키, 또는 오른쪽 ⌘·⌃만 눌렀다 떼기.";
+"macOS uses %@ too and may take it first. Turn that off in System Settings → Keyboard → Keyboard Shortcuts." = "%@는 macOS도 쓰는 단축키라 먼저 가져갈 수 있습니다. 시스템 설정 → 키보드 → 키보드 단축키에서 끄세요.";
+"Only a modifier came. If you pressed another key with it, macOS uses that shortcut: turn it off in System Settings → Keyboard → Keyboard Shortcuts." = "modifier만 들어왔습니다. 다른 키도 함께 눌렀다면 macOS가 쓰는 단축키입니다. 시스템 설정 → 키보드 → 키보드 단축키에서 끄세요.";
+"⌘ puts the word in first, so it can't switch where a word can't be changed once in (terminals)." = "⌘를 누르면 단어가 먼저 입력되므로, 입력된 단어를 고칠 수 없는 곳(터미널 등)에서는 언어를 바꾸지 못합니다.";
+"Tap the right ⌃ on its own. Apps ignore it, so nothing else happens." = "오른쪽 ⌃만 눌렀다 뗍니다. 앱은 이 키를 무시하므로 다른 일이 생기지 않습니다.";
+"It no longer reaches the app." = "앱에는 더 이상 이 키가 가지 않습니다.";
 "Cancel (Esc)" = "취소 (Esc)";
 "%@ — switches languages" = "%@ — 언어 바꾸기 키";
 "This key pauses. Choose another pause key first." = "일시정지 키로 쓰는 중입니다. 일시정지 키를 먼저 바꾸세요.";

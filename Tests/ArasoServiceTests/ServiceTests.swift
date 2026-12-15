@@ -838,6 +838,47 @@ final class Harness {
         #expect(h.runtime.handle(request).shortcutName == "F5")
     }
 
+    @Test func recordingASwitchKey() throws {
+        let h = try Harness(settings: #"{"pauseKey": {"keyCode": 96, "modifiers": [], "key": "F5"}}"#)
+        var request = ServiceRequest(op: .shortcut)
+        request.switching = true
+        request.key = WindowsKey(vk: 0x20, scan: 0x39, win: true)
+        #expect(h.runtime.handle(request).problem == nil)
+        #expect(h.runtime.handle(request).switchKey == .shortcut(.init(keyCode: 49, modifiers: .control, key: "Space")))
+        request.key = WindowsKey(vk: 0x20, scan: 0x39, alt: true)
+        #expect(h.runtime.handle(request).switchKey == .optionSpace)
+        request.key = WindowsKey(vk: 0x20, scan: 0x39, shift: true)
+        #expect(h.runtime.handle(request).problem == nil)
+        request.key = WindowsKey(vk: 0x20, scan: 0x39)
+        #expect(h.runtime.handle(request).problem == "types")
+        request.key = WindowsKey(vk: 0x74, scan: 0x3F)
+        #expect(h.runtime.handle(request).problem == "pauseKey")
+    }
+
+    /// A recorded shortcut switches the word, kept from the app, and the settings model lists it.
+    @Test func aRecordedShortcutSwitches() throws {
+        let h = try Harness(apps: #"{"*": {"switchKeys": [{"keyCode": 49, "modifiers": ["command"], "key": "Space"}, "rightCommand"]}}"#)
+        #expect(h.runtime.model().defaultPolicy.switchKeys
+            == [.rightCommand, .shortcut(.init(keyCode: 49, modifiers: .command, key: "Space"))])
+        let ctrlSpace = WindowsKey(vk: 0x20, scan: 0x39, ctrl: true)
+        h.type("dkssud")
+        #expect(h.document.text == "안녕")
+        #expect(h.send(ServiceRequest(op: .test, client: h.client, key: ctrlSpace)).reply.handled)
+        #expect(h.press(ctrlSpace))
+        #expect(h.document.text == "dkssud")
+    }
+
+    /// Paused, or with Araso off in the app, the shortcut is the app's.
+    @Test func aRecordedShortcutIsTheAppsWherePaused() throws {
+        let h = try Harness(settings: #"{"pauseKey": {"keyCode": 96, "modifiers": [], "key": "F5"}}"#,
+                            apps: #"{"*": {"switchKeys": [{"keyCode": 49, "modifiers": ["command"], "key": "Space"}]}}"#)
+        let ctrlSpace = WindowsKey(vk: 0x20, scan: 0x39, ctrl: true)
+        #expect(h.press(WindowsKey(vk: 0x74, scan: 0x3F)))
+        #expect(!h.send(ServiceRequest(op: .test, client: h.client, key: ctrlSpace)).reply.handled)
+        let off = try Harness(apps: #"{"notepad.exe": {"enabled": false}, "*": {"switchKeys": [{"keyCode": 49, "modifiers": ["command"], "key": "Space"}]}}"#)
+        #expect(!off.send(ServiceRequest(op: .test, client: off.client, key: ctrlSpace)).reply.handled)
+    }
+
     @Test func menuOpensTheSettingsWindow() throws {
         let h = try Harness()
         var select = ServiceRequest(op: .menuSelect, client: h.client)
@@ -866,6 +907,20 @@ final class Harness {
         h.type("dd")
         #expect(h.document.text == "dd")
         #expect(h.document.composition == nil)
+    }
+
+    /// A shortcut recorded as a switch key is vim's in its normal mode, and the mode stays.
+    @Test func vimNormalModeGetsARecordedShortcut() throws {
+        let h = try Harness(apps: #"{"*": {"switchKeys": [{"keyCode": 96, "modifiers": [], "key": "F5"}]}}"#, app: "windowsterminal.exe")
+        var vim = ServiceRequest(op: .vim, app: "WindowsTerminal.exe")
+        vim.vim = "normal"
+        _ = h.runtime.handle(vim)
+        h.send(ServiceRequest(op: .pending, client: h.client))
+        let f5 = WindowsKey(vk: 0x74, scan: 0x3F)
+        #expect(!h.send(ServiceRequest(op: .test, client: h.client, key: f5)).reply.handled)
+        #expect(!h.press(f5))
+        h.type("dkssud ")
+        #expect(h.document.text == "dkssud ")
     }
 
     /// A setting changed while vim is in normal mode: the session that takes over is in it too,
@@ -1059,6 +1114,11 @@ final class Harness {
         // Not chosen as a switch key: nothing.
         taps.down(.rightShift, held: [.shift], pauseKey: .standard, switchKeys: [.rightOption], now: start)
         #expect(taps.up(.rightShift, pauseKey: .standard, now: start.addingTimeInterval(0.1)) == nil)
+        // Right Ctrl, chosen; the pause key where it is that.
+        taps.down(.rightControl, held: [.command], pauseKey: .off, switchKeys: [.rightCommand], now: start)
+        #expect(taps.up(.rightControl, pauseKey: .off, now: start.addingTimeInterval(0.1)) == .cycle)
+        taps.down(.rightControl, held: [.command], pauseKey: .standard, switchKeys: [.rightCommand], now: start)
+        #expect(taps.up(.rightControl, pauseKey: .standard, now: start.addingTimeInterval(0.1)) == .pause)
         // A Hyper key: other modifiers held.
         taps.down(.rightAlt, held: [.option, .command, .shift], pauseKey: .standard, switchKeys: [.rightOption], now: start)
         #expect(taps.up(.rightAlt, pauseKey: .standard, now: start.addingTimeInterval(0.1)) == nil)

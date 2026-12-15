@@ -12,12 +12,13 @@ namespace settings {
 
 State g;
 
-const SwitchKeyInfo kSwitchKeys[5] = {
+const SwitchKeyInfo kSwitchKeys[kSwitchKeyCount] = {
     {"rightOption", "Right Alt tap", "Tap the right Alt (한/영 on Korean keyboards) on its own. Apps don't react to it."},
     {"optionSpace", "Alt+Space", "Alt and Space together. It no longer opens the window menu."},
     {"rightShift", "Right Shift tap", "Tap the right Shift on its own. Apps ignore it, so nothing else happens."},
     {"escape", "Esc", "Quick, but some apps also see the Esc and may close a dialog or clear the input."},
     {"shiftEscape", "Shift+Esc", "With nothing to change, it does nothing."},
+    {"rightCommand", "Right Ctrl tap (한자 on Korean keyboards)", "Tap the right Ctrl on its own. Apps ignore it, so nothing else happens."},
 };
 
 namespace {
@@ -296,18 +297,32 @@ void ChangeApp(const std::string &app, const std::function<void(Json &)> &edit) 
     Apply(change);
 }
 
-bool HasKey(const Json &keys, const std::string &id) {
-    for (const Json &key : keys.items()) if (key.asString() == id) return true;
+/// The same key, whatever a shortcut's is called.
+static bool SameKey(const Json &a, const Json &b) {
+    if (a.isString() || b.isString()) return a.isString() && b.isString() && a.asString() == b.asString();
+    return a["keyCode"].asInt(-1) == b["keyCode"].asInt(-1) && a["modifiers"].dump() == b["modifiers"].dump();
+}
+
+bool HasKey(const Json &keys, const Json &key) {
+    for (const Json &other : keys.items()) if (SameKey(other, key)) return true;
     return false;
 }
 
-Json WithKey(const Json &keys, const std::string &id, bool on) {
+/// Every other key stays, also one this window doesn't list.
+Json WithKey(const Json &keys, const Json &key, bool on) {
     Json out = Json::array();
-    for (const auto &info : kSwitchKeys) {
-        bool has = id == info.id ? on : HasKey(keys, info.id);
-        if (has) out.push(info.id);
-    }
+    for (const Json &other : keys.items()) if (!SameKey(other, key)) out.push(other);
+    if (on) out.push(key);
     return out;
+}
+
+std::wstring ShortcutName(const Json &shortcut) {
+    std::wstring name;
+    for (const Json &modifier : shortcut["modifiers"].items()) {
+        std::string m = modifier.asString();
+        name += m == "command" ? L"Ctrl+" : m == "option" ? L"Alt+" : m == "shift" ? L"Shift+" : L"Win+";
+    }
+    return name + Wide(shortcut["key"].asString());
 }
 
 std::wstring KeyNames(const Json &keys) {
@@ -316,6 +331,11 @@ std::wstring KeyNames(const Json &keys) {
         if (!HasKey(keys, info.id)) continue;
         if (!out.empty()) out += L", ";
         out += L(info.name);
+    }
+    for (const Json &key : keys.items()) {
+        if (!key.isObject()) continue;
+        if (!out.empty()) out += L", ";
+        out += ShortcutName(key);
     }
     return out;
 }
