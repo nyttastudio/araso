@@ -92,6 +92,24 @@ else running.
 > Edit… → + → Korean → Araso**. If it isn't listed there either, log out and back in once.
 
 <details>
+<summary>Install with Homebrew</summary>
+
+This downloads and installs the same `Araso.pkg`, asking for your Mac password on the way.
+
+```sh
+brew install --cask nyttastudio/tap/araso
+```
+
+- In a `Brewfile`, write `cask "nyttastudio/tap/araso", trusted: true`: Homebrew installs from an
+  unofficial tap only when told to trust it.
+- Araso [updates itself](#updates), so `brew upgrade` skips it. To update it with Homebrew, use
+  `brew upgrade --cask --greedy araso`. That removes the app and installs it again, so if Araso is gone
+  from the input menu, remove it with − and add it again with +, as under [Uninstall](#uninstall).
+- `brew uninstall --cask araso` removes it; with `--zap`, settings and learned words go to the Trash too.
+
+</details>
+
+<details>
 <summary>Install from Terminal</summary>
 
 Instead of the pkg, this installs the latest release into `~/Library/Input Methods` and registers it.
