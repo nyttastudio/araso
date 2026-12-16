@@ -343,7 +343,8 @@ what InputMethodKit and `Runtime` are here: a session per text service over a sn
 (`SnapshotClient`), Windows keys (`KeyMapper`: Ctrl plays ⌘), the menu, the settings files.
 `ArasoBridge` exposes it to C. `windows/tip` is the TSF text service (C++, in every app),
 `windows/host` the host it talks to over a named pipe (`ArasoHost.exe`: candidate window, settings
-window, updates), `windows/installer` the Inno Setup script. `.github/workflows/windows.yml` builds,
+window, updates; the pipe is open to sandboxed apps, so `PipeGate.cpp` lets through only the requests
+the text service sends, for its own client: add a new one there), `windows/installer` the Inno Setup script. `.github/workflows/windows.yml` builds,
 tests and packs it on `windows-latest`; nothing Windows-only can be run on a Mac. A change to
 `InputSession` reaches Windows too: check `swift test --filter ServiceTests`.
 

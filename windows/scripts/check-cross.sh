@@ -1,7 +1,8 @@
 #!/bin/sh
 # Compiles the Windows C++ (the text service and the host) with zig's mingw-w64 toolchain, on macOS
 # or Linux, to catch errors before the Windows CI builds it with MSVC. Links the text service DLL
-# and the host exe (the host loads ArasoBridge.dll at run time, so it needs no Swift to link).
+# and the host exe (the host loads ArasoBridge.dll at run time, so it needs no Swift to link), and
+# runs windows/tests here: the parts with no Windows in them.
 #   windows/scripts/check-cross.sh [x86_64|x86|aarch64]
 set -eu
 cd "$(dirname "$0")/.."
@@ -20,6 +21,10 @@ zig rc /:target "$arch" /i tip /i "$out" /fo "$out/ArasoTip.res" -- tip/ArasoTip
 zig c++ -target "$target" $flags -shared -o "$out/ArasoTip.dll" \
     tip/*.cpp common/Common.cpp common/Json.cpp "$out/ArasoTip.res" tip/ArasoTip.def \
     -lole32 -loleaut32 -luuid -luser32 -ladvapi32
+
+echo "tests (this machine)"
+"${CXX:-c++}" -std=c++17 -O1 -Wall -Wextra -o "$out/pipe-gate-tests" tests/PipeGateTests.cpp host/PipeGate.cpp common/Json.cpp
+"$out/pipe-gate-tests"
 
 if [ ! -f host/Main.cpp ]; then echo "ok: $out (no host yet)"; exit 0; fi
 echo "host ($target)"

@@ -3,6 +3,8 @@ import Foundation
 
 /// What the Windows input method (ArasoTip.dll, in the app being typed in) asks the host, one JSON
 /// object per request over the named pipe; the host hands it to `ServiceRuntime.handle`.
+/// Over the pipe the host takes only what the text service sends (`windows/host/PipeGate.cpp`, where
+/// a new one has to be added); the rest comes from the host and the settings window themselves.
 public struct ServiceRequest: Codable, Sendable {
     public enum Op: String, Codable, Sendable {
         /// A text service started in an app's thread: answers its client id.

@@ -166,15 +166,15 @@ jobs:
       - name: Self-test
         shell: pwsh
         run: |
-          $process = Start-Process -FilePath build/stage/ArasoHost.exe -ArgumentList '--selftest' -Wait -PassThru -NoNewWindow
+          $plist = Get-Content Resources/Info.plist -Raw
+          $version = [regex]::Match($plist, '<key>CFBundleShortVersionString</key>\s*<string>([^<]+)</string>').Groups[1].Value
+          $process = Start-Process -FilePath build/stage/ArasoHost.exe -ArgumentList '--selftest', $version -Wait -PassThru -NoNewWindow
           if ($process.ExitCode -ne 0) { throw "selftest failed ($($process.ExitCode))" }
       - name: Pipe test
         shell: pwsh
         timeout-minutes: 3
         run: |
-          $plist = Get-Content Resources/Info.plist -Raw
-          $version = [regex]::Match($plist, '<key>CFBundleShortVersionString</key>\s*<string>([^<]+)</string>').Groups[1].Value
-          windows/scripts/pipe-test.ps1 build/stage $version
+          windows/scripts/pipe-test.ps1 build/stage
       - name: Installer
         shell: pwsh
         run: |
