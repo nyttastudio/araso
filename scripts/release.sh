@@ -59,11 +59,15 @@ codesign --verify --deep --strict "$app"
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$app" 2>/dev/null || true
 
 # Notarize the app itself, not only the package, so a Araso.zip downloaded in a browser opens
-# too. The stapled ticket travels inside the bundle, into both the zip and the package.
+# too. The stapled ticket travels inside the bundle, into both the zip and the package. Araso
+# Settings is copied out of it when installed, so it carries its own (the same submission covers it;
+# the app's seal holds): else its first launch has to ask Apple, and fails offline if quarantined.
 if [[ -n ${ARASO_NOTARY_PROFILE:-} ]]; then
   ditto -c -k --keepParent "$app" $out/notarize.zip
   notarize $out/notarize.zip
+  xcrun stapler staple "$app/Contents/Helpers/Araso Settings.app"
   xcrun stapler staple "$app"
+  codesign --verify --deep --strict "$app"
   rm $out/notarize.zip
 fi
 
