@@ -194,7 +194,8 @@ public final class HeuristicEngine: DecisionEngine, @unchecked Sendable {
         self.english = english
         self.korean = korean
         self.japanese = japanese
-        segmenter = japanese.map { JapaneseSegmenter(english: english, japanese: $0) }
+        // Segmentation inside a romaji phrase knows English only (`EnglishModel.base`).
+        segmenter = japanese.map { JapaneseSegmenter(english: english.base, japanese: $0) }
     }
 
     public func decide(_ keys: String, context: DecisionContext) -> Decision {

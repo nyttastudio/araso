@@ -426,7 +426,31 @@ runtime.
   digit and symbol keys arrive as printable and `KoreanLayout.continuesWord` (asked by
   `InputSession`) keeps them in the word where the jamo fits. `ARASO_KOREAN_LAYOUT` for the CLI.
   Romaji may have its own layout (`japaneseLayout`, `LatinLayout.romaji`): `RomajiComposer.compose`
-  reads keys through it (`romajiKeys`); `ARASO_JAPANESE_LAYOUT` for the CLI.
+  reads keys through it (`romajiKeys`); `ARASO_JAPANESE_LAYOUT` for the CLI. `norwegian` (Norsk) is
+  QWERTY with ø æ å on the ; ' [ keys (`qwertyRows` has the [ and ' seats for it; the other layouts
+  type them as themselves); the symbols displaced are typed with ⌥ on the same key
+  (`displacedSymbol`, `InputController`), and romaji doesn't offer it (`romajiChoices`).
+- **Norwegian** (`Settings.latinLanguages`, `LatinLanguage`; issue #32): a language, not a layout.
+  `EnglishModel.languages` picks `EnglishModel.shared`: `english` (the model as it always was) or
+  `norwegianModel`, which adds `Data/norwegian_words.txt` (58k bokmål words by subtitle frequency,
+  level 10–50; `tools/build_norwegian_words.py` trims the list's tail, keeps three-letter words only
+  among the first 15,000, three-letter words that are one Hangul syllable on 2-set (ens = 둔,
+  dna = 움) only at level 10, and one- and two-letter words from a hand-picked list, en at level 20
+  so that 두 alone stays Korean) to the levels, æ ø å
+  as letters and the inflections en/et/ene of a Norwegian stem that is not English too (te/de are left to romaji). The English n-grams are
+  untouched: only a listed Norwegian word, or one with æ ø å, also scores by n-grams trained on the
+  Norwegian words, and the better score counts. So a stranger to both lists (nn, rt, kitte, googlede)
+  decides exactly as with Norwegian off, and `NorwegianTests.unlistedWordsScoreAsEnglish` checks it.
+  Decisions with Japanese on too: segmentation inside a romaji phrase knows English only
+  (`EnglishModel.base`, which `HeuristicEngine` and `InputSession` hand to `JapaneseSegmenter`), and
+  a listed Norwegian word that is also clean romaji (redde, matte) is Norwegian as a whole, the kana
+  one switch key away. `EnglishModel.isLatinLetter` follows the model in use, so off, æ ø å aren't
+  letters anywhere. Both `Runtime` and `ServiceRuntime` set `languages` and rebuild the engine when
+  the list changes; the Windows and Linux settings windows write the list (`latinLanguages`). CLI:
+  `ARASO_LATIN_LANGUAGES=english,norwegian` or `ARASO_NORWEGIAN=1`. Checks, with Norwegian on and
+  off: `swift test --filter NorwegianTests`, the "New split or heuristic rules" runs below (eval.tsv
+  with Japanese on, en_50k, `eval_text.py`, `eval_particles.py`), and
+  `printf 'googlede\nkitte\nnn\nrt\n' | ARASO_LAYOUT=norwegian ARASO_NORWEGIAN=1 swift run araso-cli --type --japanese`.
 - **UI strings:** they go through `L("English key")`, with Korean in
   `Resources/ko.lproj/Localizable.strings`. The input source's name comes from
   `Resources/*.lproj/InfoPlist.strings`.
