@@ -66,12 +66,83 @@ import Testing
         #expect(problem(35, []) == .types)
         #expect(problem(35, [.shift]) == .types)
         #expect(problem(97, []) == .arasos) // F6
+        #expect(problem(97, [.shift]) == .arasos) // ⇧F6
         #expect(problem(40, [.control]) == .arasos) // ⌃K
         #expect(problem(49, [.option]) == nil)
         #expect(problem(49, [.option], switchKeys: [.optionSpace]) == .switchKey)
         #expect(PauseKey.tap(.rightOption).switchKey == .rightOption)
-        #expect(PauseKey.tap(.rightCommand).switchKey == nil)
+        #expect(PauseKey.tap(.rightCommand).switchKey == .rightCommand)
+        #expect(problem(49, [.control], switchKeys: [.shortcut(.init(keyCode: 49, modifiers: .control, key: "Space"))]) == .switchKey)
         #expect(PauseKey.Shortcut(keyCode: 35, modifiers: [.command, .control, .option, .shift], key: "P").display == "⌃⌥⇧⌘P")
+    }
+
+    /// What can switch languages: ⇧Space too, but not what types or already pauses.
+    @Test func switchShortcutProblems() {
+        func problem(_ keyCode: UInt16, _ modifiers: KeyModifiers, pauseKey: PauseKey = .standard,
+                     japanese: Bool = true) -> PauseKey.Shortcut.Problem? {
+            PauseKey.Shortcut(keyCode: keyCode, modifiers: modifiers, key: "").switchProblem(pauseKey: pauseKey, japanese: japanese)
+        }
+        #expect(problem(49, [.control]) == nil) // ⌃Space
+        #expect(problem(49, [.shift]) == nil) // ⇧Space
+        #expect(problem(53, [.shift]) == nil) // ⇧Esc
+        #expect(problem(96, []) == nil) // F5
+        #expect(problem(49, []) == .types)
+        #expect(problem(0, [.shift]) == .types)
+        // The kana keys, taken only while Japanese is used: ⌃J, ⌃K, F6, F7, with Shift too.
+        for (keyCode, modifiers) in [(38, .control), (40, .control), (97, []), (98, []), (98, .shift), (38, [.control, .shift]), (40, [.control, .shift])] as [(UInt16, KeyModifiers)] {
+            #expect(problem(keyCode, modifiers) == .arasos)
+            #expect(problem(keyCode, modifiers, japanese: false) == nil)
+            #expect(problem(keyCode, modifiers, pauseKey: .shortcut(.init(keyCode: keyCode, modifiers: modifiers, key: "")),
+                            japanese: false) == .pauseKey)
+        }
+        // On Windows and Linux ⌃ is Win or Super, whose J and K type no kana.
+        #expect(PauseKey.Shortcut(keyCode: 38, modifiers: .control, key: "J")
+            .switchProblem(pauseKey: .standard, japanese: true, controlKana: false) == nil)
+        #expect(PauseKey.Shortcut(keyCode: 97, modifiers: [], key: "F6")
+            .switchProblem(pauseKey: .standard, japanese: true, controlKana: false) == .arasos)
+        #expect(problem(40, [], japanese: false) == .types)
+        #expect(problem(40, [.control, .option]) == nil)
+        #expect(problem(96, [], pauseKey: .shortcut(.init(keyCode: 96, modifiers: [], key: "F5"))) == .pauseKey)
+        #expect(SwitchKey(.init(keyCode: 49, modifiers: .option, key: "Space")) == .optionSpace)
+        #expect(SwitchKey(.init(keyCode: 53, modifiers: .shift, key: "⎋")) == .shiftEscape)
+    }
+
+    /// A recorded shortcut in apps.json (#140), as `pauseKey` writes one; a bad one is skipped, the
+    /// rest kept, and the file is the same from one save to the next.
+    @Test func recordedSwitchKeys() throws {
+        let url = dir.appendingPathComponent("apps.json")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data(#"""
+            { "*": { "switchKeys": [ { "keyCode": 96, "modifiers": [], "key": "F5" }, "rightOption", "rightCommand",
+                                     { "keyCode": 49, "modifiers": ["control"], "key": "Space" },
+                                     { "keyCode": 0, "modifiers": [], "key": "A" }, { "keyCode": "x" }, 3 ] },
+              "com.example.Notes": { "switchKeys": [ { "keyCode": 49, "modifiers": ["option"], "key": "Space" } ] } }
+            """#.utf8).write(to: url)
+        let controlSpace = SwitchKey.shortcut(.init(keyCode: 49, modifiers: .control, key: "Space"))
+        let f5 = SwitchKey.shortcut(.init(keyCode: 96, modifiers: [], key: "F5"))
+        let policies = AppPolicies.load(from: url)
+        #expect(policies.defaultPolicy.switchKeys == [.rightOption, .rightCommand, controlSpace, f5])
+        #expect(policies.policy(for: "com.example.Notes").switchKeys == [.optionSpace])
+        #expect(policies.defaultPolicy.switches(keyCode: 49, modifiers: .control))
+        #expect(!policies.defaultPolicy.switches(keyCode: 49, modifiers: [.control, .shift]))
+        #expect(SwitchKey.list(policies.defaultPolicy.switchKeys) == [.rightOption, .rightCommand, controlSpace, f5])
+
+        try policies.save(to: url)
+        let saved = try Data(contentsOf: url)
+        #expect(AppPolicies.load(from: url).overrides == policies.overrides)
+        try AppPolicies.load(from: url).save(to: url)
+        #expect(try Data(contentsOf: url) == saved)
+    }
+
+    /// A ⌘ going down leaves the word to the switch key only where it may be one.
+    @Test func commandThatMaySwitch() {
+        let policy = AppPolicy(switchKeys: [.rightCommand])
+        #expect(policy.commandSwitches(rightKey: true, pauseKey: .off))
+        #expect(!policy.commandSwitches(rightKey: false, pauseKey: .off))
+        #expect(!policy.commandSwitches(rightKey: true, pauseKey: .tap(.rightCommand)))
+        let shortcut = AppPolicy(switchKeys: [.shortcut(.init(keyCode: 38, modifiers: .command, key: "J"))])
+        #expect(shortcut.commandSwitches(rightKey: false, pauseKey: .standard))
+        #expect(!AppPolicy.standard.commandSwitches(rightKey: true, pauseKey: .off))
     }
 
     /// A hand-edited value of the wrong type costs only that key; a file that isn't JSON is set

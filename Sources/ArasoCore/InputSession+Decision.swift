@@ -506,9 +506,10 @@ extension InputSession {
         guard cursor.location != NSNotFound, cursor.length == 0, cursor.location == NSMaxRange(range),
               client.text(in: range) == commit.text else { return nil }
 
-        let language = commit.language.next(for: commit.keys, japanese: japaneseEnabled, splits: engineSplits(commit.keys))
+        let language = commit.kanaFirst ? commit.language
+            : commit.language.next(for: commit.keys, japanese: japaneseEnabled, splits: engineSplits(commit.keys))
         // Back to the reading it went in as: what went in, a kanji Return confirmed with live conversion too.
-        let text = language == commit.committedAs ? commit.firstText ?? committedReading(commit.keys, as: language) + commit.boundary(in: language)
+        let text = language == commit.committedAs && !commit.kanaFirst ? commit.firstText ?? committedReading(commit.keys, as: language) + commit.boundary(in: language)
                                                   : committedReading(commit.keys, as: language) + commit.boundary(in: language)
         client.insertText(text, replacing: range)
         if runText.hasSuffix(commit.text) { runText = String(runText.dropLast(commit.text.count)) + text }

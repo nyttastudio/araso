@@ -24,7 +24,7 @@ public struct SettingsModel: Codable, Equatable, Sendable {
         init(_ policy: AppPolicy) {
             enabled = policy.enabled
             conversionThreshold = policy.conversionThreshold
-            switchKeys = SwitchKey.allCases.filter(policy.switchKeys.contains)
+            switchKeys = SwitchKey.list(policy.switchKeys)
             holdSpace = policy.holdSpace
             fullWidth = policy.fullWidth
             japanese = policy.japanese

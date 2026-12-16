@@ -12,12 +12,13 @@ namespace settings {
 
 State g;
 
-const SwitchKeyInfo kSwitchKeys[5] = {
+const SwitchKeyInfo kSwitchKeys[kSwitchKeyCount] = {
     {"rightOption", "Right Alt tap", "Tap the right Alt (한/영 on Korean keyboards) on its own. Apps don't react to it."},
     {"optionSpace", "Alt+Space", "Alt and Space together. It no longer opens the window menu."},
     {"rightShift", "Right Shift tap", "Tap the right Shift on its own. Apps ignore it, so nothing else happens."},
     {"escape", "Esc", "Quick, but some apps also see the Esc and may close a dialog or clear the input."},
     {"shiftEscape", "Shift+Esc", "With nothing to change, it does nothing."},
+    {"rightCommand", "Right Ctrl tap (한자 on Korean keyboards)", "Tap the right Ctrl on its own. Apps ignore it, so nothing else happens."},
 };
 
 namespace {
@@ -63,6 +64,51 @@ void MakeFonts() {
     g.title = make(150, FW_SEMIBOLD);
 }
 
+/// Moves the pane's controls so `y` is at the window's top, as far as the pane goes.
+void ScrollTo(int y) {
+    RECT client;
+    GetClientRect(g.content, &client);
+    y = std::max(0, std::min(y, g.height - static_cast<int>(client.bottom)));
+    int delta = g.scroll - y;
+    if (delta == 0) return;
+    g.scroll = y;
+    for (HWND child = GetWindow(g.content, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
+        RECT rect;
+        GetWindowRect(child, &rect);
+        MapWindowPoints(nullptr, g.content, reinterpret_cast<POINT *>(&rect), 2);
+        SetWindowPos(child, nullptr, rect.left, rect.top + delta, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+    SetScrollPos(g.content, SB_VERT, y, TRUE);
+    RedrawWindow(g.content, nullptr, nullptr, RDW_ERASE | RDW_INVALIDATE | RDW_ALLCHILDREN);
+}
+
+/// The scroll bar for the pane's height, there only while the window is too short for it. It takes
+/// the margin on the right, so nothing is laid out again for it.
+void UpdateScroll() {
+    if (!g.content) return; // being created
+    RECT client;
+    GetClientRect(g.content, &client);
+    SCROLLINFO info = {sizeof info};
+    info.fMask = SIF_RANGE | SIF_PAGE | SIF_POS;
+    info.nMax = std::max(0, g.height - 1);
+    info.nPage = static_cast<UINT>(client.bottom);
+    info.nPos = g.scroll;
+    SetScrollInfo(g.content, SB_VERT, &info, TRUE);
+    ScrollTo(g.scroll);
+}
+
+/// Tab moved the focus to a control out of sight.
+void ScrollToFocus() {
+    HWND focus = GetFocus();
+    if (!focus || !IsChild(g.content, focus)) return;
+    RECT client, rect;
+    GetClientRect(g.content, &client);
+    GetWindowRect(focus, &rect);
+    MapWindowPoints(nullptr, g.content, reinterpret_cast<POINT *>(&rect), 2);
+    if (rect.top < 0) ScrollTo(g.scroll + rect.top - S(8));
+    else if (rect.bottom > client.bottom) ScrollTo(g.scroll + rect.bottom - client.bottom + S(8));
+}
+
 /// Lays the pane out afresh: every control goes, and the pane builds its own again.
 void BuildPane() {
     SendMessageW(g.content, WM_SETREDRAW, FALSE, 0);
@@ -78,6 +124,9 @@ void BuildPane() {
     g.wordList = nullptr;
     g.traceList = nullptr;
     g.nextId = 1000;
+    int scrolled = g.scroll; // kept over a change in the same pane
+    g.height = 0;
+    UpdateScroll(); // laid out from the top, at the width without a scroll bar
     RECT client;
     GetClientRect(g.content, &client);
     g.width = client.right;
@@ -85,7 +134,7 @@ void BuildPane() {
     const PaneInfo &pane = kPanes[g.pane];
     Title(L(pane.title), L(pane.note));
     pane.build();
-    // Tall panes make the window taller (up to the screen).
+    // Tall panes make the window taller (up to the screen), and scroll past that.
     RECT frame;
     GetWindowRect(g.frame, &frame);
     int needed = g.y + Pad() - client.bottom;
@@ -96,6 +145,9 @@ void BuildPane() {
                               static_cast<int>(monitor.rcWork.bottom - frame.top));
         SetWindowPos(g.frame, nullptr, 0, 0, frame.right - frame.left, height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
     }
+    g.height = g.y + Pad();
+    UpdateScroll();
+    ScrollTo(scrolled);
     SendMessageW(g.content, WM_SETREDRAW, TRUE, 0);
     RedrawWindow(g.content, nullptr, nullptr, RDW_ERASE | RDW_FRAME | RDW_INVALIDATE | RDW_ALLCHILDREN);
 }
@@ -121,6 +173,29 @@ LRESULT CALLBACK ContentProc(HWND window, UINT message, WPARAM wParam, LPARAM lP
         if (found != g.notifies.end()) found->second(header);
         return 0;
     }
+    case WM_SIZE:
+        UpdateScroll();
+        return 0;
+    case WM_VSCROLL: {
+        SCROLLINFO info = {sizeof info};
+        info.fMask = SIF_ALL;
+        GetScrollInfo(window, SB_VERT, &info);
+        int page = static_cast<int>(info.nPage);
+        switch (LOWORD(wParam)) {
+        case SB_LINEUP: ScrollTo(g.scroll - S(24)); break;
+        case SB_LINEDOWN: ScrollTo(g.scroll + S(24)); break;
+        case SB_PAGEUP: ScrollTo(g.scroll - page); break;
+        case SB_PAGEDOWN: ScrollTo(g.scroll + page); break;
+        case SB_THUMBTRACK:
+        case SB_THUMBPOSITION: ScrollTo(info.nTrackPos); break;
+        case SB_TOP: ScrollTo(0); break;
+        case SB_BOTTOM: ScrollTo(g.height); break;
+        }
+        return 0;
+    }
+    case WM_MOUSEWHEEL:
+        ScrollTo(g.scroll - MulDiv(GET_WHEEL_DELTA_WPARAM(wParam), S(72), WHEEL_DELTA));
+        return 0;
     case WM_CTLCOLORSTATIC: {
         HDC dc = reinterpret_cast<HDC>(wParam);
         SetBkMode(dc, TRANSPARENT);
@@ -241,6 +316,7 @@ void Rebuild() { PostMessageW(g.frame, kRebuild, 0, 0); }
 void ShowPane(int pane) {
     g.pane = std::max(0, std::min(pane, kPaneCount - 1));
     ListBox_SetCurSel(g.sidebar, g.pane);
+    g.scroll = 0;
     BuildPane();
 }
 
@@ -296,18 +372,32 @@ void ChangeApp(const std::string &app, const std::function<void(Json &)> &edit) 
     Apply(change);
 }
 
-bool HasKey(const Json &keys, const std::string &id) {
-    for (const Json &key : keys.items()) if (key.asString() == id) return true;
+/// The same key, whatever a shortcut's is called.
+static bool SameKey(const Json &a, const Json &b) {
+    if (a.isString() || b.isString()) return a.isString() && b.isString() && a.asString() == b.asString();
+    return a["keyCode"].asInt(-1) == b["keyCode"].asInt(-1) && a["modifiers"].dump() == b["modifiers"].dump();
+}
+
+bool HasKey(const Json &keys, const Json &key) {
+    for (const Json &other : keys.items()) if (SameKey(other, key)) return true;
     return false;
 }
 
-Json WithKey(const Json &keys, const std::string &id, bool on) {
+/// Every other key stays, also one this window doesn't list.
+Json WithKey(const Json &keys, const Json &key, bool on) {
     Json out = Json::array();
-    for (const auto &info : kSwitchKeys) {
-        bool has = id == info.id ? on : HasKey(keys, info.id);
-        if (has) out.push(info.id);
-    }
+    for (const Json &other : keys.items()) if (!SameKey(other, key)) out.push(other);
+    if (on) out.push(key);
     return out;
+}
+
+std::wstring ShortcutName(const Json &shortcut) {
+    std::wstring name;
+    for (const Json &modifier : shortcut["modifiers"].items()) {
+        std::string m = modifier.asString();
+        name += m == "command" ? L"Ctrl+" : m == "option" ? L"Alt+" : m == "shift" ? L"Shift+" : L"Win+";
+    }
+    return name + Wide(shortcut["key"].asString());
 }
 
 std::wstring KeyNames(const Json &keys) {
@@ -316,6 +406,11 @@ std::wstring KeyNames(const Json &keys) {
         if (!HasKey(keys, info.id)) continue;
         if (!out.empty()) out += L", ";
         out += L(info.name);
+    }
+    for (const Json &key : keys.items()) {
+        if (!key.isObject()) continue;
+        if (!out.empty()) out += L", ";
+        out += ShortcutName(key);
     }
     return out;
 }
@@ -595,10 +690,18 @@ int RunSettings(const std::string &tab) {
 
     MSG message;
     while (GetMessageW(&message, nullptr, 0, 0) > 0) {
+        // Windows sends the wheel to what is under the pointer, and a closed combo box would change
+        // its setting: there it scrolls the pane.
+        if (message.message == WM_MOUSEWHEEL && GetParent(message.hwnd) == g.content) {
+            wchar_t name[32] = L"";
+            GetClassNameW(message.hwnd, name, 32);
+            if (lstrcmpiW(name, WC_COMBOBOXW) == 0 && !ComboBox_GetDroppedState(message.hwnd)) message.hwnd = g.content;
+        }
         if (!IsDialogMessageW(g.frame, &message)) {
             TranslateMessage(&message);
             DispatchMessageW(&message);
         }
+        if (message.message == WM_KEYDOWN && message.wParam == VK_TAB) ScrollToFocus();
     }
     return 0;
 }

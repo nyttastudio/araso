@@ -244,6 +244,9 @@ public final class InputSession {
         /// The guess the word went in as without asking (`slipFix`). Left for another reading, the keys
         /// are learned as that one when the window closes, so they aren't fixed again.
         var fixedTo: String?
+        /// Live conversion's kanji put in by a ⌘ that may be a switch key's (`commandPressed`): the
+        /// switch key shows its kana first, as it does while the phrase is typed.
+        var kanaFirst = false
 
         /// The word as it went in, before any switch key: the fix's Esc puts it back (`Fixing.revert`).
         var beforeSwitching: Committed {
@@ -414,7 +417,7 @@ public final class InputSession {
     }
     /// The key as typed when `heldBoundary` is 3-set's symbol for it (B for ?): the boundary once
     /// the word is switched out of Korean, as `Committed.typedBoundary` is.
-    private var heldTyped: Character?
+    var heldTyped: Character?
     /// The held boundary as it goes in after the word in `language`.
     func heldBoundary(in language: Language?) -> Character? {
         language == .korean ? heldBoundary : heldTyped ?? heldBoundary
@@ -1029,15 +1032,25 @@ public final class InputSession {
     /// the input method either), so the run is read again from the field. Returns whether a word
     /// went in: the caller redraws the strip only then, or a ⌘ that changed nothing would start the
     /// learned capsule over. With `heldWordOnly` false, a fix in progress is confirmed too.
+    /// `switching`: the ⌘ may be a switch key's (`AppPolicy.commandSwitches`), so the word being
+    /// typed only goes in as Return confirms it, the word just committed, which the switch key then
+    /// changes, a held one with its boundary and live conversion's kanji to its kana first. Not a
+    /// conversion, which goes in as before any shortcut.
     @discardableResult
-    public func commandPressed(client: TextClient, heldWordOnly: Bool) -> Bool {
+    public func commandPressed(client: TextClient, heldWordOnly: Bool, switching: Bool = false) -> Bool {
         if heldWordOnly, heldBoundary == nil { return false }
         guard !keys.isEmpty || conversion != nil || fixing != nil || guessing?.marked == true else { return false }
         readings = nil // as on any key: the strip is synced right after this
         learned = nil
         guesses = nil
         fixedSlip = nil
-        commit(client: client)
+        let live = isLive && conversion == nil && (forced ?? previewLanguage) == .japanese
+            && japaneseDisplay() != japaneseReading(partial: true)
+        if switching, !keys.isEmpty, conversion == nil, fixing == nil, confirmTyped(client, held: true) {
+            if live, lastCommit?.committedAs == .japanese { lastCommit?.kanaFirst = true }
+        } else {
+            commit(client: client)
+        }
         previousLanguage = nil
         resetRun()
         return true

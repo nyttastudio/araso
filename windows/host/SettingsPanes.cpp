@@ -34,13 +34,19 @@ double Strict() { return g.model["strictThreshold"].asNumber(0.97); }
 
 // MARK: - Languages
 
+/// Japanese on in the settings, or in an app of its own.
+static bool JapaneseUsed() {
+    if (g.model["settings"]["japanese"].asBool()) return true;
+    for (const Json &item : g.model["apps"].items()) if (item["entry"]["japanese"].asBool(false)) return true;
+    return false;
+}
+
 void BuildLanguages() {
     const Json &settings = g.model["settings"];
     const Json &policy = g.model["defaultPolicy"];
     bool japanese = settings["japanese"].asBool();
     // Its options apply wherever Japanese is on: in the settings, or in an app of its own.
-    bool japaneseUsed = japanese;
-    for (const Json &item : g.model["apps"].items()) japaneseUsed = japaneseUsed || item["entry"]["japanese"].asBool(false);
+    bool japaneseUsed = JapaneseUsed();
 
     Check(L("Convert words"), policy["enabled"].asBool(true), true, [](bool on) {
         ChangeDefault([on](Json &p) { p.set("enabled", on); });
@@ -97,32 +103,125 @@ void BuildLanguages() {
 
 // MARK: - Keys
 
+/// Asks for a shortcut: as `pauseKey` stores it, or with `switching` as `switchKeys` does. Null when
+/// canceled.
+static Json RecordShortcut(bool switching) {
+    Dialog dialog(L("Type a shortcut"), 360, 150);
+    HWND field = dialog.Add(L"STATIC", L("Type a shortcut"), SS_CENTER | SS_CENTERIMAGE | WS_BORDER | SS_NOTIFY,
+                            20, 16, 320, 48, nullptr, g.bold);
+    HWND hint = dialog.Add(L"STATIC", L("Add Ctrl, Alt or Win: without one the key types. F-keys can go alone.") +
+                                          L" " + L("Press Esc to cancel."),
+                           SS_NOPREFIX, 20, 72, 320, 48, nullptr, g.fine);
+    WithoutInputMethod(field);
+    Json chosen;
+    dialog.TakeKeys(field, [&](WPARAM vk, LPARAM lParam) {
+        if (vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU || vk == VK_LWIN || vk == VK_RWIN) return true;
+        bool modified = GetKeyState(VK_CONTROL) < 0 || GetKeyState(VK_MENU) < 0 || GetKeyState(VK_LWIN) < 0 ||
+                        GetKeyState(VK_RWIN) < 0 || GetKeyState(VK_SHIFT) < 0;
+        if (vk == VK_ESCAPE && !modified) { dialog.Close(false); return true; }
+        Json key = Json::object();
+        key.set("vk", static_cast<int>(vk));
+        key.set("scan", static_cast<int>((lParam >> 16) & 0xFF));
+        key.set("extended", ((lParam >> 24) & 1) != 0);
+        key.set("shift", GetKeyState(VK_SHIFT) < 0);
+        key.set("ctrl", GetKeyState(VK_CONTROL) < 0);
+        key.set("alt", GetKeyState(VK_MENU) < 0);
+        key.set("win", GetKeyState(VK_LWIN) < 0 || GetKeyState(VK_RWIN) < 0);
+        key.set("capsLock", false);
+        Json request = Json::object();
+        request.set("op", "shortcut");
+        if (switching) request.set("switching", true);
+        request.set("key", key);
+        Json answer = Request(request);
+        std::wstring name = Wide(answer["shortcutName"].asString());
+        std::string problem = answer["problem"].asString();
+        SetWindowTextW(field, name.c_str());
+        if (!answer["shortcut"].isObject()) return true;
+        if (problem == "types") {
+            SetWindowTextW(hint, L("Add Ctrl, Alt or Win: without one the key types. F-keys can go alone.").c_str());
+        } else if (problem == "arasos") {
+            SetWindowTextW(hint, L("%@ types hiragana or katakana.", {name}).c_str());
+        } else if (problem == "switchKey") {
+            SetWindowTextW(hint, L("%@ switches a word's language. Turn that off first.", {name}).c_str());
+        } else if (problem == "pauseKey") {
+            SetWindowTextW(hint, L("This key pauses. Choose another pause key first.").c_str());
+        } else {
+            chosen = answer[switching ? "switchKey" : "shortcut"];
+            dialog.Close(true);
+        }
+        return true;
+    });
+    return dialog.Run() ? chosen : Json();
+}
+
+/// The pause key, which wins over a switch key: `key` is the same one.
+static bool Pauses(const Json &key) {
+    const Json &pause = g.model["settings"]["pauseKey"];
+    if (pause.isObject() && pause["keyCode"].asInt() == 49 && pause["modifiers"].size() == 1 &&
+        pause["modifiers"][0].asString() == "option") {
+        return key.isString() && key.asString() == "optionSpace"; // named as a switch key
+    }
+    Json keys = Json::array();
+    keys.push(pause);
+    return HasKey(keys, key);
+}
+
+/// Whether the default or some app with its own switch keys has `key`: the pause key can't be it.
+static bool Switches(const Json &key) {
+    if (HasKey(g.model["defaultPolicy"]["switchKeys"], key)) return true;
+    for (const Json &app : g.model["apps"].items()) if (HasKey(app["entry"]["switchKeys"], key)) return true;
+    return false;
+}
+
+/// F6 and F7, with Shift too, type kana where Japanese is used.
+static bool TypesKana(const Json &key) {
+    if (!key.isObject() || !JapaneseUsed()) return false;
+    const Json &modifiers = key["modifiers"];
+    int code = key["keyCode"].asInt();
+    return (code == 97 || code == 98) && (modifiers.size() == 0 || (modifiers.size() == 1 && modifiers[0].asString() == "shift"));
+}
+
+/// The shortcuts recorded in `keys` or, for an app, in the default: one check box each.
+static void RecordedKeys(const Json &keys, const Json &inherited, const std::function<void(const Json &, bool)> &set, int indent) {
+    Json all = keys;
+    for (const Json &key : inherited.items()) if (!HasKey(all, key)) all.push(key);
+    for (const Json &key : all.items()) {
+        if (!key.isObject()) continue;
+        bool on = HasKey(keys, key); // one that can't be added can still be taken out
+        Check(ShortcutName(key), on, on || (!Pauses(key) && !TypesKana(key)), [set, key](bool on) { set(key, on); }, indent);
+    }
+    // Recorded with Japanese off, which was turned on since: F6 and F7 type kana with it.
+    for (const Json &key : keys.items()) {
+        if (TypesKana(key)) Note(L("%@ switches languages, so it doesn't type hiragana or katakana.", {ShortcutName(key)}), indent);
+    }
+}
+
 void BuildKeys() {
     const Json &settings = g.model["settings"];
     const Json &policy = g.model["defaultPolicy"];
     const Json &keys = policy["switchKeys"];
     const Json &pause = settings["pauseKey"];
-    // The switch key the pause key takes, if any: the two are never chosen together.
-    std::string taken;
-    if (pause.isString()) {
-        if (pause.asString() == "rightOption") taken = "rightOption";
-        if (pause.asString() == "rightShift") taken = "rightShift";
-    } else if (pause.isObject() && pause["keyCode"].asInt() == 49 && pause["modifiers"].size() == 1 &&
-               pause["modifiers"][0].asString() == "option") {
-        taken = "optionSpace";
-    }
-
     Heading(L("Switch a word's language"));
     Note(L("Turns the word being typed, or the one just typed, into the next reading. Choose one or more."));
     for (const auto &info : kSwitchKeys) {
         std::string id = info.id;
-        Check(L(info.name), HasKey(keys, id), taken != id, [id](bool on) {
+        Check(L(info.name), HasKey(keys, id), !Pauses(id), [id](bool on) {
             ChangeDefault([id, on](Json &p) { p.set("switchKeys", WithKey(p["switchKeys"], id, on)); });
         });
-        Note(taken == id ? L("This key pauses. Choose another pause key first.") : L(info.note), S(20));
+        Note(Pauses(id) ? L("This key pauses. Choose another pause key first.") : L(info.note), S(20));
     }
+    auto set = [](const Json &key, bool on) {
+        ChangeDefault([key, on](Json &p) { p.set("switchKeys", WithKey(p["switchKeys"], key, on)); });
+    };
+    RecordedKeys(keys, Json::array(), set, 0);
+    Push(L("Choose Your Own…"), Pad(), S(180), [set] {
+        Json key = RecordShortcut(true);
+        if (!key.isNull()) set(key, true);
+    });
+    g.y += S(36);
     if (KeyNames(keys).empty()) Note(L("Nothing switches a word's language."));
-    else if (keys.size() == 5) Note(L("All of these switch languages."));
+    else if (std::all_of(std::begin(kSwitchKeys), std::end(kSwitchKeys),
+                         [&](const SwitchKeyInfo &info) { return HasKey(keys, info.id); })) Note(L("All of these switch languages."));
     else Note(L("The keys not chosen go to the app as usual."));
     Note(L("A right Alt or Shift tap with other modifiers is left to what it's bound to."));
 
@@ -151,70 +250,25 @@ void BuildKeys() {
                                        L("Right Shift tap")};
     if (pause.isString() && pause.asString() == "rightControl") items.push_back(L("Right Win tap"));
     const char *taps[] = {"off", "rightCommand", "rightOption", "rightShift", "rightControl"};
-    for (int k = 2; k <= 3; k++) {
-        if (HasKey(keys, taps[k])) items[k] = L("%@ — switches languages", {items[k]});
+    for (int k = 1; k <= 4 && k < static_cast<int>(items.size()); k++) {
+        if (Switches(taps[k])) items[k] = L("%@ — switches languages", {items[k]});
     }
     int selected = 0;
     if (pause.isString()) {
         for (int k = 0; k < 5; k++) if (pause.asString() == taps[k]) selected = k;
     } else if (pause.isObject()) {
-        std::wstring name;
-        for (const Json &modifier : pause["modifiers"].items()) {
-            std::string m = modifier.asString();
-            name += m == "command" ? L"Ctrl+" : m == "option" ? L"Alt+" : m == "shift" ? L"Shift+" : L"Win+";
-        }
-        items.push_back(name + Wide(pause["key"].asString()));
+        items.push_back(ShortcutName(pause));
         selected = static_cast<int>(items.size()) - 1;
     }
     Combo(L("Pause"), items, selected, true, [taps, selected](int index) {
         if (index < 0 || index > 4 || index == selected) return;
         std::string tap = taps[index];
+        if (Switches(tap)) { Rebuild(); return; } // it says so in the list
         ChangeSettings([tap](Json &s) { s.set("pauseKey", tap); });
     });
     Push(L("Record Shortcut…"), Pad() + S(160), S(180), [] {
-        Dialog dialog(L("Type a shortcut"), 360, 150);
-        HWND field = dialog.Add(L"STATIC", L("Type a shortcut"), SS_CENTER | SS_CENTERIMAGE | WS_BORDER | SS_NOTIFY,
-                                20, 16, 320, 48, nullptr, g.bold);
-        HWND hint = dialog.Add(L"STATIC", L("Add Ctrl, Alt or Win: without one the key types. F-keys can go alone.") +
-                                              L" " + L("Press Esc to cancel."),
-                               SS_NOPREFIX, 20, 72, 320, 48, nullptr, g.fine);
-        WithoutInputMethod(field);
-        Json chosen;
-        dialog.TakeKeys(field, [&](WPARAM vk, LPARAM lParam) {
-            if (vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU || vk == VK_LWIN || vk == VK_RWIN) return true;
-            bool modified = GetKeyState(VK_CONTROL) < 0 || GetKeyState(VK_MENU) < 0 || GetKeyState(VK_LWIN) < 0 ||
-                            GetKeyState(VK_RWIN) < 0 || GetKeyState(VK_SHIFT) < 0;
-            if (vk == VK_ESCAPE && !modified) { dialog.Close(false); return true; }
-            Json key = Json::object();
-            key.set("vk", static_cast<int>(vk));
-            key.set("scan", static_cast<int>((lParam >> 16) & 0xFF));
-            key.set("extended", ((lParam >> 24) & 1) != 0);
-            key.set("shift", GetKeyState(VK_SHIFT) < 0);
-            key.set("ctrl", GetKeyState(VK_CONTROL) < 0);
-            key.set("alt", GetKeyState(VK_MENU) < 0);
-            key.set("win", GetKeyState(VK_LWIN) < 0 || GetKeyState(VK_RWIN) < 0);
-            key.set("capsLock", false);
-            Json request = Json::object();
-            request.set("op", "shortcut");
-            request.set("key", key);
-            Json answer = Request(request);
-            std::wstring name = Wide(answer["shortcutName"].asString());
-            std::string problem = answer["problem"].asString();
-            SetWindowTextW(field, name.c_str());
-            if (!answer["shortcut"].isObject()) return true;
-            if (problem == "types") {
-                SetWindowTextW(hint, L("Add Ctrl, Alt or Win: without one the key types. F-keys can go alone.").c_str());
-            } else if (problem == "arasos") {
-                SetWindowTextW(hint, L("%@ types hiragana or katakana.", {name}).c_str());
-            } else if (problem == "switchKey") {
-                SetWindowTextW(hint, L("%@ switches a word's language. Turn that off first.", {name}).c_str());
-            } else {
-                chosen = answer["shortcut"];
-                dialog.Close(true);
-            }
-            return true;
-        });
-        if (dialog.Run() && chosen.isObject()) ChangeSettings([chosen](Json &s) { s.set("pauseKey", chosen); });
+        Json chosen = RecordShortcut(false);
+        if (chosen.isObject()) ChangeSettings([chosen](Json &s) { s.set("pauseKey", chosen); });
     });
     g.y += S(36);
     Note(L("Keys go through as typed in that text field, for hjkl in terminal programs. Press it again to resume."));
@@ -383,10 +437,19 @@ void BuildApps() {
     if (custom) {
         for (const auto &info : kSwitchKeys) {
             std::string id = info.id;
-            Check(L(info.name), HasKey(own, id), true, [app, id](bool on) {
+            Check(L(info.name), HasKey(own, id), HasKey(own, id) || !Pauses(id), [app, id](bool on) {
                 ChangeApp(app, [id, on](Json &e) { e.set("switchKeys", WithKey(e["switchKeys"], id, on)); });
             }, S(180));
         }
+        auto set = [app](const Json &key, bool on) {
+            ChangeApp(app, [key, on](Json &e) { e.set("switchKeys", WithKey(e["switchKeys"], key, on)); });
+        };
+        RecordedKeys(own, policy["switchKeys"], set, S(180));
+        Push(L("Choose Your Own…"), Pad() + S(180), S(180), [set] {
+            Json key = RecordShortcut(true);
+            if (!key.isNull()) set(key, true);
+        });
+        g.y += S(36);
     }
 }
 

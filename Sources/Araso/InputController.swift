@@ -13,7 +13,7 @@ final class InputController: IMKInputController {
     /// When the pause key (a right modifier, `Settings.pauseKey`) went down, while no other key
     /// has been pressed with it: a tap pauses.
     private var pauseTapDown: Date?
-    /// Which switch key (right ⌥ or right ⇧, in `AppPolicy.switchKeys`) went down and when,
+    /// Which switch key (a right modifier in `AppPolicy.switchKeys`) went down and when,
     /// while no other key has been pressed with it: a tap switches the word's language.
     private var switchTapDown: (key: UInt16, at: Date)? {
         didSet { if switchTapDown == nil { MainActor.assumeIsolated { LongPressWave.hide() } } }
@@ -62,10 +62,8 @@ final class InputController: IMKInputController {
         static let up: UInt16 = 126
         static let f6: UInt16 = 97
         static let f7: UInt16 = 98
-        static let rightOption: UInt16 = 61
         static let leftCommand: UInt16 = 55
         static let rightCommand: UInt16 = 54
-        static let rightShift: UInt16 = 60
         static let space: UInt16 = 49
     }
 
@@ -82,7 +80,7 @@ final class InputController: IMKInputController {
             session.replacements = Runtime.shared.textReplacements
             if let last = Runtime.shared.lastVim { vimChanged(to: last.signal, from: last.app) }
             let policy = session.policy
-            log.info("activate \(app ?? "?", privacy: .public) enabled=\(policy.enabled) threshold=\(policy.conversionThreshold) switchKeys=\(SwitchKey.allCases.filter(policy.switchKeys.contains).map(\.rawValue).joined(separator: ","), privacy: .public) holdSpace=\(policy.holdSpace) replacements=\(self.session.replacements.count)")
+            log.info("activate \(app ?? "?", privacy: .public) enabled=\(policy.enabled) threshold=\(policy.conversionThreshold) switchKeys=\(SwitchKey.list(policy.switchKeys).map(\.displayName).joined(separator: ","), privacy: .public) holdSpace=\(policy.holdSpace) replacements=\(self.session.replacements.count)")
         }
     }
 
@@ -139,10 +137,13 @@ final class InputController: IMKInputController {
             MainActor.assumeIsolated {
                 // ⌘ going down: the word being typed goes in before the shortcut, since an app may
                 // act on the shortcut without showing it to the input method (Ghostty pastes on ⌘V
-                // and deletes on ⌘⌫ itself).
+                // and deletes on ⌘⌫ itself). Where the ⌘ may be a switch key's, the word stays the one
+                // just committed, for that key to change.
                 if event.keyCode == KeyCode.leftCommand || event.keyCode == KeyCode.rightCommand,
                    event.modifierFlags.contains(.command) {
-                    if session.commandPressed(client: textClient(input), heldWordOnly: false) {
+                    let switching = session.policy.commandSwitches(rightKey: event.keyCode == KeyCode.rightCommand,
+                                                                   pauseKey: Runtime.shared.settings.pauseKey)
+                    if session.commandPressed(client: textClient(input), heldWordOnly: false, switching: switching) {
                         syncStrip(input) // a conversion's candidates went in with it: the strip goes too
                     }
                 }
@@ -286,24 +287,21 @@ final class InputController: IMKInputController {
         togglePause(client: client)
     }
 
-    /// A switch key (right ⌥ or right ⇧) pressed and released on its own, within a moment:
-    /// switch the word being typed, or the one just committed, to its next reading (as Esc
+    /// A switch key (a right modifier: ⌥ or ⇧, ⌘ or ⌃ when recorded) pressed and released on its
+    /// own, within a moment: switch the word being typed, or the one just committed, to its next reading (as Esc
     /// does). The app still gets the modifier's events, and a lone modifier does nothing there,
     /// so nothing leaks the way an Esc can (Chromium apps see an Esc the input method took and
     /// close their window).
     @MainActor private func switchTapChanged(_ event: NSEvent, client: IMKTextInput) {
-        let flag: NSEvent.ModifierFlags
         if case .tap(let tap) = Runtime.shared.settings.pauseKey, tap.keyCode == event.keyCode {
             switchTapDown = nil // the pause key wins where an app chose the same key
             return
         }
-        switch event.keyCode {
-        case KeyCode.rightOption where session.policy.switchKeys.contains(.rightOption): flag = .option
-        case KeyCode.rightShift where session.policy.switchKeys.contains(.rightShift): flag = .shift
-        default:
+        guard let tap = session.policy.switchKeys.compactMap(\.tap).first(where: { $0.keyCode == event.keyCode }) else {
             switchTapDown = nil // another modifier joined in, or one that isn't a switch key here
             return
         }
+        let flag = NSEvent.ModifierFlags(tap)
         if event.modifierFlags.contains(flag) {
             // Only on its own: a key remapped as a Hyper key (Karabiner) reports ⌃⌥⇧⌘ at once,
             // and its tap belongs to whatever the user bound it to.
@@ -499,6 +497,10 @@ final class InputController: IMKInputController {
     /// Maps a key-down event to a session key, preserving shifted arrows and configured switch
     /// keys. Letters use the chosen layout and Shift alone; other shortcuts become `.other`.
     @MainActor private func key(for event: NSEvent) -> InputSession.Key {
+        if !session.inVimNormalMode,
+           session.policy.switches(keyCode: event.keyCode, modifiers: KeyModifiers(event.modifierFlags)) {
+            return .cycle // a shortcut recorded as a switch key; vim's own in its normal mode
+        }
         let modifiers = event.modifierFlags.intersection([.command, .control, .option])
         if modifiers == .option, !event.modifierFlags.contains(.shift), event.keyCode == KeyCode.space,
            session.policy.switchKeys.contains(.optionSpace) {

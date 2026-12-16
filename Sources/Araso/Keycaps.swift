@@ -10,25 +10,8 @@ extension SwitchKey {
         case .rightShift: return L("Right ⇧ tap")
         case .escape: return "Esc"
         case .shiftEscape: return "⇧Esc"
-        }
-    }
-
-    /// What is printed on the keycap, as on a Mac keyboard.
-    var glyph: String {
-        switch self {
-        case .rightOption: return "⌥"
-        case .optionSpace: return "⌥ space"
-        case .rightShift: return "⇧"
-        case .escape: return "esc"
-        case .shiftEscape: return "⇧ esc"
-        }
-    }
-
-    /// Under the glyph: which of the two and how (a tap of the right one alone).
-    var caption: String? {
-        switch self {
-        case .rightOption, .rightShift: return L("right, alone")
-        case .optionSpace, .escape, .shiftEscape: return nil
+        case .rightCommand, .rightControl: return L("Right %@ tap", tap?.glyph ?? "")
+        case .shortcut(let shortcut): return shortcut.display
         }
     }
 
@@ -40,16 +23,24 @@ extension SwitchKey {
         case .rightShift: return L("Tap the right ⇧ on its own. Apps ignore it, so nothing else happens.")
         case .escape: return L("Quick, but Chromium apps (Slack, Claude) also see the Esc and may close or clear.")
         case .shiftEscape: return L("With nothing to change, it does nothing.")
+        case .rightCommand: return L("⌘ puts the word in first, so it can't switch where a word can't be changed once in (terminals).")
+        case .rightControl: return L("Tap the right ⌃ on its own. Apps ignore it, so nothing else happens.")
+        case .shortcut(let shortcut):
+            return shortcut.modifiers.contains(.command)
+                ? L("⌘ puts the word in first, so it can't switch where a word can't be changed once in (terminals).")
+                : L("It no longer reaches the app.")
         }
     }
 
     /// The keys by the names the keycaps and menus use ("Right ⌥ tap, ⇧Esc").
     static func names(_ keys: Set<SwitchKey>) -> String {
-        keys.isEmpty ? L("None") : sorted(keys).map(\.displayName).joined(separator: ", ")
+        keys.isEmpty ? L("None") : list(keys).map(\.displayName).joined(separator: ", ")
     }
 
-    /// The keys in the settings' order.
-    static func sorted(_ keys: Set<SwitchKey>) -> [SwitchKey] { allCases.filter(keys.contains) }
+    /// The ones always offered, then those recorded in any of `sets`.
+    static func choices(_ sets: Set<SwitchKey>...) -> [SwitchKey] {
+        offered + list(sets.reduce(Set()) { $0.union($1) }.subtracting(offered))
+    }
 }
 
 extension PauseKey {
@@ -107,7 +98,7 @@ struct Keycap: View {
     }
 }
 
-/// Keycaps to turn on and off, one per switch key.
+/// Keycaps to turn on and off, one per switch key always offered.
 struct KeycapToggles: View {
     let selection: Set<SwitchKey>
     /// Taken by another key (the pause key): can't be turned on.
@@ -116,7 +107,7 @@ struct KeycapToggles: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            ForEach(SwitchKey.allCases, id: \.self) { key in
+            ForEach(SwitchKey.offered, id: \.self) { key in
                 Toggle(key.displayName, isOn: Binding(get: { selection.contains(key) }, set: { set(key, $0) }))
                     .toggleStyle(KeycapToggleStyle(key: key))
                     .disabled(key == taken && !selection.contains(key))

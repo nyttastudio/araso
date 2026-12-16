@@ -1,8 +1,11 @@
 import Foundation
 
 /// A key that switches the word being typed, or the one just committed, to its next reading.
-/// A key not chosen for an app goes to that app.
-public enum SwitchKey: String, Codable, CaseIterable, Sendable {
+/// A key not chosen for an app goes to that app. In `apps.json` a named one is its name and any
+/// other shortcut an object, as the pause key's:
+///
+///     "switchKeys": ["rightOption", { "keyCode": 49, "modifiers": ["control"], "key": "Space" }]
+public enum SwitchKey: Hashable, Sendable {
     /// Right ⌥ pressed and released on its own. Apps ignore a lone modifier, so unlike Esc it
     /// never closes a window (Chromium apps also see an Esc the input method took).
     case rightOption
@@ -14,9 +17,89 @@ public enum SwitchKey: String, Codable, CaseIterable, Sendable {
     case escape
     /// ⇧Esc. Dropped when there is nothing to change, never passed to the app.
     case shiftEscape
+    /// Right ⌘ pressed and released on its own (the pause key unless another is chosen).
+    case rightCommand
+    /// Right ⌃ pressed and released on its own.
+    case rightControl
+    /// A key with modifiers, or a function key, the user recorded. Made by `init(_:)`, so one of the
+    /// keys above is never also here.
+    case shortcut(PauseKey.Shortcut)
 
-    /// In this enum's order, so a saved file doesn't change from one save to the next.
-    static func list(_ keys: Set<SwitchKey>) -> [SwitchKey] { allCases.filter(keys.contains) }
+    /// The ones the settings always offer; the others show once recorded.
+    public static let offered: [SwitchKey] = [.rightOption, .optionSpace, .rightShift, .escape, .shiftEscape]
+
+    private static let named: [(key: SwitchKey, name: String)] = [
+        (.rightOption, "rightOption"), (.optionSpace, "optionSpace"), (.rightShift, "rightShift"),
+        (.escape, "escape"), (.shiftEscape, "shiftEscape"),
+        (.rightCommand, "rightCommand"), (.rightControl, "rightControl"),
+    ]
+
+    /// The key for a shortcut as recorded: ⌥Space and ⇧Esc are their named ones.
+    public init(_ shortcut: PauseKey.Shortcut) {
+        switch (shortcut.keyCode, shortcut.modifiers) {
+        case (PauseKey.Shortcut.space, .option): self = .optionSpace
+        case (PauseKey.Shortcut.escape, .shift): self = .shiftEscape
+        default: self = .shortcut(shortcut)
+        }
+    }
+
+    public init?(name: String) {
+        guard let match = Self.named.first(where: { $0.name == name }) else { return nil }
+        self = match.key
+    }
+
+    /// Its name in `apps.json`; nil for a recorded shortcut.
+    public var name: String? { Self.named.first { $0.key == self }?.name }
+
+    /// The modifier tapped on its own, for the keys that are one.
+    public var tap: PauseKey.Tap? {
+        switch self {
+        case .rightOption: return .rightOption
+        case .rightShift: return .rightShift
+        case .rightCommand: return .rightCommand
+        case .rightControl: return .rightControl
+        case .optionSpace, .escape, .shiftEscape, .shortcut: return nil
+        }
+    }
+
+    /// A recorded ⌃J, ⌃K, F6 or F7, which can't be added while Japanese is used.
+    public var typesKana: Bool {
+        if case .shortcut(let shortcut) = self { return shortcut.typesKana() }
+        return false
+    }
+
+    /// The named ones in a fixed order, then the shortcuts by key, so a saved file doesn't change
+    /// from one save to the next.
+    public static func list(_ keys: Set<SwitchKey>) -> [SwitchKey] {
+        let shortcuts = keys.compactMap { key -> PauseKey.Shortcut? in
+            if case .shortcut(let shortcut) = key { return shortcut }
+            return nil
+        }.sorted { ($0.keyCode, $0.modifiers.rawValue) < ($1.keyCode, $1.modifiers.rawValue) }
+        return named.map(\.key).filter(keys.contains) + shortcuts.map(SwitchKey.shortcut)
+    }
+}
+
+extension SwitchKey: Codable {
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let name = try? container.decode(String.self) {
+            guard let key = SwitchKey(name: name) else {
+                throw DecodingError.dataCorruptedError(in: container, debugDescription: "unknown switch key \(name)")
+            }
+            self = key
+        } else {
+            self.init(try container.decode(PauseKey.Shortcut.self))
+            // Written by hand, a key that types would never type again.
+            if case .shortcut(let shortcut) = self, shortcut.switchProblem(pauseKey: .off, japanese: false) == .types {
+                throw DecodingError.dataCorruptedError(in: container, debugDescription: "\(shortcut.display) types")
+            }
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        if case .shortcut(let shortcut) = self { try container.encode(shortcut) } else { try container.encode(name) }
+    }
 }
 
 /// How eagerly Araso converts in a given app.
@@ -56,6 +139,26 @@ public struct AppPolicy: Codable, Equatable, Sendable {
         self.holdSpace = holdSpace
         self.fullWidth = fullWidth
         self.japanese = japanese
+    }
+
+    /// Whether a key going down is a shortcut recorded to switch languages here.
+    public func switches(keyCode: UInt16, modifiers: KeyModifiers) -> Bool {
+        switchKeys.contains {
+            if case .shortcut(let shortcut) = $0 { return shortcut.matches(keyCode: keyCode, modifiers: modifiers) }
+            return false
+        }
+    }
+
+    /// Whether ⌘ going down may be the start of a switch key here: right ⌘ tapped alone (`rightKey`:
+    /// it is the right one), or a shortcut with ⌘. Not the pause key, which wins.
+    public func commandSwitches(rightKey: Bool, pauseKey: PauseKey) -> Bool {
+        switchKeys.contains {
+            switch $0 {
+            case .rightCommand: return rightKey && pauseKey != .tap(.rightCommand)
+            case .shortcut(let shortcut): return shortcut.modifiers.contains(.command)
+            default: return false
+            }
+        }
     }
 
     /// Whether Japanese is on here, given the Languages tab's setting.
@@ -118,6 +221,12 @@ public struct AppPolicy: Codable, Equatable, Sendable {
                              japanese: japanese ?? base.japanese)
         }
 
+        /// A switch key, or nil for one this version can't read.
+        private struct Readable: Decodable {
+            let key: SwitchKey?
+            init(from decoder: Decoder) throws { key = try? SwitchKey(from: decoder) }
+        }
+
         private enum CodingKeys: String, CodingKey {
             case enabled, conversionThreshold, switchKeys, holdSpace, fullWidth, japanese, escapeToApp
         }
@@ -130,7 +239,7 @@ public struct AppPolicy: Codable, Equatable, Sendable {
             enabled = value(.enabled)
             conversionThreshold = value(.conversionThreshold)
             // A later version's key is skipped rather than failing the whole file.
-            switchKeys = (value(.switchKeys) as [String]?).map { Set($0.compactMap(SwitchKey.init(rawValue:))) }
+            switchKeys = (value(.switchKeys) as [Readable]?).map { Set($0.compactMap(\.key)) }
             holdSpace = value(.holdSpace)
             fullWidth = value(.fullWidth)
             japanese = value(.japanese)
@@ -193,6 +302,11 @@ public struct AppPolicies: Sendable {
         var policy = overrides[Self.defaultKey]?.applied(to: .standard) ?? .standard
         policy.japanese = nil
         return policy
+    }
+
+    /// The switch keys of the default and of every app with its own: what the one pause key can't be.
+    public var allSwitchKeys: Set<SwitchKey> {
+        overrides.values.reduce(into: defaultPolicy.switchKeys) { $0.formUnion($1.switchKeys ?? []) }
     }
 
     /// The apps the user listed (the default entry excluded).
@@ -263,7 +377,7 @@ public struct AppPolicies: Sendable {
             var keys: Set<SwitchKey>
             switch old as? String {
             case "off": keys = [.escape, .shiftEscape] // "Esc only"
-            case let name?: keys = [SwitchKey(rawValue: name) ?? .rightOption, .shiftEscape]
+            case let name?: keys = [SwitchKey(name: name) ?? .rightOption, .shiftEscape]
             case nil: keys = AppPolicy.standardSwitchKeys
             }
             if policies.overrides[defaultKey]?.escapeToApp == true { keys.remove(.escape) }
