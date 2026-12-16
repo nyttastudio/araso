@@ -32,6 +32,9 @@ struct State {
     std::set<HWND> notes;
     int y = 0;
     int width = 0;
+    /// How far a pane taller than the window is scrolled, and that pane's height.
+    int scroll = 0;
+    int height = 0;
 
     // Apps
     std::string selectedApp;

@@ -62,6 +62,12 @@ public enum SwitchKey: Hashable, Sendable {
         }
     }
 
+    /// A recorded ⌃J, ⌃K, F6 or F7, which can't be added while Japanese is used.
+    public var typesKana: Bool {
+        if case .shortcut(let shortcut) = self { return shortcut.typesKana() }
+        return false
+    }
+
     /// The named ones in a fixed order, then the shortcuts by key, so a saved file doesn't change
     /// from one save to the next.
     public static func list(_ keys: Set<SwitchKey>) -> [SwitchKey] {
@@ -296,6 +302,11 @@ public struct AppPolicies: Sendable {
         var policy = overrides[Self.defaultKey]?.applied(to: .standard) ?? .standard
         policy.japanese = nil
         return policy
+    }
+
+    /// The switch keys of the default and of every app with its own: what the one pause key can't be.
+    public var allSwitchKeys: Set<SwitchKey> {
+        overrides.values.reduce(into: defaultPolicy.switchKeys) { $0.formUnion($1.switchKeys ?? []) }
     }
 
     /// The apps the user listed (the default entry excluded).

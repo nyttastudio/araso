@@ -244,6 +244,9 @@ public final class InputSession {
         /// The guess the word went in as without asking (`slipFix`). Left for another reading, the keys
         /// are learned as that one when the window closes, so they aren't fixed again.
         var fixedTo: String?
+        /// Live conversion's kanji put in by a ⌘ that may be a switch key's (`commandPressed`): the
+        /// switch key shows its kana first, as it does while the phrase is typed.
+        var kanaFirst = false
 
         /// The word as it went in, before any switch key: the fix's Esc puts it back (`Fixing.revert`).
         var beforeSwitching: Committed {
@@ -414,7 +417,7 @@ public final class InputSession {
     }
     /// The key as typed when `heldBoundary` is 3-set's symbol for it (B for ?): the boundary once
     /// the word is switched out of Korean, as `Committed.typedBoundary` is.
-    private var heldTyped: Character?
+    var heldTyped: Character?
     /// The held boundary as it goes in after the word in `language`.
     func heldBoundary(in language: Language?) -> Character? {
         language == .korean ? heldBoundary : heldTyped ?? heldBoundary
@@ -1031,7 +1034,8 @@ public final class InputSession {
     /// learned capsule over. With `heldWordOnly` false, a fix in progress is confirmed too.
     /// `switching`: the ⌘ may be a switch key's (`AppPolicy.commandSwitches`), so the word being
     /// typed only goes in as Return confirms it, the word just committed, which the switch key then
-    /// changes. Not a held word or a conversion, which go in as before any shortcut.
+    /// changes, a held one with its boundary and live conversion's kanji to its kana first. Not a
+    /// conversion, which goes in as before any shortcut.
     @discardableResult
     public func commandPressed(client: TextClient, heldWordOnly: Bool, switching: Bool = false) -> Bool {
         if heldWordOnly, heldBoundary == nil { return false }
@@ -1040,7 +1044,13 @@ public final class InputSession {
         learned = nil
         guesses = nil
         fixedSlip = nil
-        if !switching || keys.isEmpty || conversion != nil || fixing != nil || !confirmTyped(client) { commit(client: client) }
+        let live = isLive && conversion == nil && (forced ?? previewLanguage) == .japanese
+            && japaneseDisplay() != japaneseReading(partial: true)
+        if switching, !keys.isEmpty, conversion == nil, fixing == nil, confirmTyped(client, held: true) {
+            lastCommit?.kanaFirst = live && lastCommit?.committedAs == .japanese
+        } else {
+            commit(client: client)
+        }
         previousLanguage = nil
         resetRun()
         return true

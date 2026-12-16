@@ -10,12 +10,16 @@ import SwiftUI
     /// Why the key just typed can't be used.
     @Published private(set) var problem: String?
     private var monitor: Any?
+    /// The one recording: each monitor sees every key of the window, so starting another row's ends it.
+    private static weak var current: ShortcutRecorder?
     /// The modifier that went down last, while no key came with it.
     private var lone: UInt16?
 
     /// `check` answers why a key can't be used, or nil. Without `tap`, a lone modifier records nothing.
     func start(tap: ((PauseKey.Tap) -> String?)? = nil, check: @escaping (PauseKey.Shortcut) -> String?,
                done: @escaping (PauseKey) -> Void) {
+        Self.current?.stop()
+        Self.current = self
         stop()
         recording = true
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
@@ -139,7 +143,7 @@ struct KanaKeyNote: View {
 
     private var shared: [String] {
         SwitchKey.list(keys).compactMap {
-            guard japanese, case .shortcut(let shortcut) = $0, shortcut.typesKana else { return nil }
+            guard japanese, case .shortcut(let shortcut) = $0, shortcut.typesKana() else { return nil }
             return shortcut.display
         }
     }
@@ -234,5 +238,8 @@ struct RecordedSwitchKeys: View {
             }
         }
         .onDisappear { recorder.stop() }
+        // Recording checks keys against these as they were when it started.
+        .onChange(of: pauseKey) { _ in recorder.stop() }
+        .onChange(of: japanese) { _ in recorder.stop() }
     }
 }

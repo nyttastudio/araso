@@ -245,8 +245,9 @@ public final class ServiceRuntime {
             response.switchKey = SwitchKey(shortcut)
             let policies = AppPolicies.load(), settings = Settings.load()
             let problem = request.switching == true
-                ? shortcut.switchProblem(pauseKey: settings.pauseKey, japanese: policies.japaneseUsed(default: settings.japanese))
-                : shortcut.problem(switchKeys: policies.defaultPolicy.switchKeys)
+                ? shortcut.switchProblem(pauseKey: settings.pauseKey, japanese: policies.japaneseUsed(default: settings.japanese),
+                                         controlKana: false)
+                : shortcut.problem(switchKeys: policies.allSwitchKeys, controlKana: false)
             switch problem {
             case .types?: response.problem = "types"
             case .arasos?: response.problem = "arasos"
@@ -398,7 +399,10 @@ public final class ServiceRuntime {
             // one: here, on Windows and Linux alike, a shortcut such as Ctrl+V reaches the text
             // service as a key and `.other` puts the word in first, so a word without a boundary
             // keeps composing through a Ctrl let go on its own or AltGr's virtual left Ctrl.
-            if modifier.isCommand { session.commandPressed(client: field, heldWordOnly: true) }
+            if modifier.isCommand {
+                let switching = session.policy.commandSwitches(rightKey: modifier == .rightControl, pauseKey: settings.pauseKey)
+                session.commandPressed(client: field, heldWordOnly: true, switching: switching)
+            }
             client.taps.down(modifier, held: KeyMapper.modifiers(key), pauseKey: settings.pauseKey,
                              switchKeys: session.policy.switchKeys)
             return false
@@ -413,7 +417,7 @@ public final class ServiceRuntime {
         }
         if key.vk == KeyMapper.vkHanja {
             guard settings.pauseKey == .tap(.rightCommand) else {
-                guard session.policy.switchKeys.contains(.rightCommand), !session.inVimNormalMode else { return false }
+                guard hanjaSwitches(session) else { return false }
                 _ = session.handle(.cycle, client: field)
                 return true
             }
@@ -438,6 +442,12 @@ public final class ServiceRuntime {
         return handled
     }
 
+    /// Whether 한자 switches languages here: the right Ctrl of a Korean keyboard, chosen as a switch
+    /// key. Paused, with Araso off or in vim's normal mode it is the app's.
+    private func hanjaSwitches(_ session: InputSession) -> Bool {
+        session.policy.switchKeys.contains(.rightCommand) && session.policy.enabled && !session.paused && !session.inVimNormalMode
+    }
+
     /// Whether the text service keeps a key from the app (`test`). Letters, digits, Space and
     /// symbols are kept unless keys pass straight through (paused, vim's normal mode); any other key
     /// only when the session has a word to finish or a switch to make. A key that isn't kept goes to
@@ -455,8 +465,7 @@ public final class ServiceRuntime {
             return session.policy.switchKeys.contains(.rightOption) && !session.inVimNormalMode
         }
         if key.vk == KeyMapper.vkHanja {
-            return settings.pauseKey == .tap(.rightCommand)
-                || (session.policy.switchKeys.contains(.rightCommand) && !session.inVimNormalMode)
+            return settings.pauseKey == .tap(.rightCommand) || hanjaSwitches(session)
         }
         if case .shortcut(let shortcut) = settings.pauseKey, let code = KeyMapper.macKeyCode(key),
            shortcut.matches(keyCode: code, modifiers: KeyMapper.modifiers(key)) { return true }

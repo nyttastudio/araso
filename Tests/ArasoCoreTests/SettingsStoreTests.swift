@@ -88,13 +88,18 @@ import Testing
         #expect(problem(96, []) == nil) // F5
         #expect(problem(49, []) == .types)
         #expect(problem(0, [.shift]) == .types)
-        // The kana keys, taken only while Japanese is used: ⌃J, ⌃K, F6, F7, ⇧F7.
-        for (keyCode, modifiers) in [(38, .control), (40, .control), (97, []), (98, []), (98, .shift)] as [(UInt16, KeyModifiers)] {
+        // The kana keys, taken only while Japanese is used: ⌃J, ⌃K, F6, F7, with Shift too.
+        for (keyCode, modifiers) in [(38, .control), (40, .control), (97, []), (98, []), (98, .shift), (38, [.control, .shift]), (40, [.control, .shift])] as [(UInt16, KeyModifiers)] {
             #expect(problem(keyCode, modifiers) == .arasos)
             #expect(problem(keyCode, modifiers, japanese: false) == nil)
             #expect(problem(keyCode, modifiers, pauseKey: .shortcut(.init(keyCode: keyCode, modifiers: modifiers, key: "")),
                             japanese: false) == .pauseKey)
         }
+        // On Windows and Linux ⌃ is Win or Super, whose J and K type no kana.
+        #expect(PauseKey.Shortcut(keyCode: 38, modifiers: .control, key: "J")
+            .switchProblem(pauseKey: .standard, japanese: true, controlKana: false) == nil)
+        #expect(PauseKey.Shortcut(keyCode: 97, modifiers: [], key: "F6")
+            .switchProblem(pauseKey: .standard, japanese: true, controlKana: false) == .arasos)
         #expect(problem(40, [], japanese: false) == .types)
         #expect(problem(40, [.control, .option]) == nil)
         #expect(problem(96, [], pauseKey: .shortcut(.init(keyCode: 96, modifiers: [], key: "F5"))) == .pauseKey)

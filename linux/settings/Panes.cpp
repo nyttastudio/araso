@@ -222,21 +222,45 @@ static Json RecordShortcut(bool switching) {
     return dialog.exec() == QDialog::Accepted ? chosen : Json();
 }
 
+/// The pause key, which wins over a switch key: `key` is the same one.
+static bool Pauses(const Json &key) {
+    const Json &pause = g.model["settings"]["pauseKey"];
+    if (pause.isObject() && pause["keyCode"].asInt() == 49 && pause["modifiers"].size() == 1 &&
+        pause["modifiers"][0].asString() == "option") {
+        return key.isString() && key.asString() == "optionSpace"; // named as a switch key
+    }
+    Json keys = Json::array();
+    keys.push(pause);
+    return HasKey(keys, key);
+}
+
+/// Whether the default or some app with its own switch keys has `key`: the pause key can't be it.
+static bool Switches(const Json &key) {
+    if (HasKey(g.model["defaultPolicy"]["switchKeys"], key)) return true;
+    for (const Json &app : g.model["apps"].items()) if (HasKey(app["entry"]["switchKeys"], key)) return true;
+    return false;
+}
+
+/// F6 and F7, with Shift too, type kana where Japanese is used.
+static bool TypesKana(const Json &key) {
+    if (!key.isObject() || !JapaneseUsed()) return false;
+    const Json &modifiers = key["modifiers"];
+    int code = key["keyCode"].asInt();
+    return (code == 97 || code == 98) && (modifiers.size() == 0 || (modifiers.size() == 1 && modifiers[0].asString() == "shift"));
+}
+
 /// The shortcuts recorded in `keys` or, for an app, in the default: one check box each.
 static void RecordedKeys(const Json &keys, const Json &inherited, const std::function<void(const Json &, bool)> &set, int indent) {
     Json all = keys;
     for (const Json &key : inherited.items()) if (!HasKey(all, key)) all.push(key);
     for (const Json &key : all.items()) {
         if (!key.isObject()) continue;
-        Check(ShortcutName(key), HasKey(keys, key), true, [set, key](bool on) { set(key, on); }, indent);
+        bool on = HasKey(keys, key); // one that can't be added can still be taken out
+        Check(ShortcutName(key), on, on || (!Pauses(key) && !TypesKana(key)), [set, key](bool on) { set(key, on); }, indent);
     }
     // Recorded with Japanese off, which was turned on since: F6 and F7 type kana with it.
-    if (!JapaneseUsed()) return;
     for (const Json &key : keys.items()) {
-        const Json &modifiers = key["modifiers"];
-        if (!key.isObject() || modifiers.size() > 1 || (modifiers.size() == 1 && modifiers[0].asString() != "shift")) continue;
-        int code = key["keyCode"].asInt();
-        if (code == 97 || code == 98) Note(T("%@ switches languages, so it doesn't type hiragana or katakana.", {ShortcutName(key).toStdString()}), indent);
+        if (TypesKana(key)) Note(T("%@ switches languages, so it doesn't type hiragana or katakana.", {ShortcutName(key).toStdString()}), indent);
     }
 }
 
@@ -245,21 +269,14 @@ void BuildKeys() {
     const Json &policy = g.model["defaultPolicy"];
     const Json &keys = policy["switchKeys"];
     const Json &pause = settings["pauseKey"];
-    // The switch key the pause key takes, if any: the two are never chosen together.
-    std::string taken = pause.isString() ? pause.asString() : "";
-    if (pause.isObject() && pause["keyCode"].asInt() == 49 && pause["modifiers"].size() == 1 &&
-               pause["modifiers"][0].asString() == "option") {
-        taken = "optionSpace";
-    }
-
     Heading(T("Switch a word's language"));
     Note(T("Turns the word being typed, or the one just typed, into the next reading. Choose one or more."));
     for (const auto &info : kSwitchKeys) {
         std::string id = info.id;
-        Check(T(info.name), HasKey(keys, id), taken != id, [id](bool on) {
+        Check(T(info.name), HasKey(keys, id), !Pauses(id), [id](bool on) {
             ChangeDefault([id, on](Json &p) { p.set("switchKeys", WithKey(p["switchKeys"], id, on)); });
         });
-        Note(taken == id ? T("This key pauses. Choose another pause key first.") : T(info.note), 20);
+        Note(Pauses(id) ? T("This key pauses. Choose another pause key first.") : T(info.note), 20);
     }
     auto set = [](const Json &key, bool on) {
         ChangeDefault([key, on](Json &p) { p.set("switchKeys", WithKey(p["switchKeys"], key, on)); });
@@ -297,7 +314,7 @@ void BuildKeys() {
                          T("Right Super tap")};
     const char *taps[] = {"off", "rightCommand", "rightOption", "rightShift", "rightControl"};
     for (int k = 1; k <= 4 && k < static_cast<int>(items.size()); k++) {
-        if (HasKey(keys, taps[k])) items[k] = T("%@ — switches languages", {items[k].toStdString()});
+        if (Switches(taps[k])) items[k] = T("%@ — switches languages", {items[k].toStdString()});
     }
     int selected = 0;
     if (pause.isString()) {
@@ -309,7 +326,7 @@ void BuildKeys() {
     Combo(T("Pause"), items, selected, true, [taps, selected](int index) {
         if (index < 0 || index > 4 || index == selected) return;
         std::string tap = taps[index];
-        if (HasKey(g.model["defaultPolicy"]["switchKeys"], tap)) { Rebuild(); return; } // it says so in the list
+        if (Switches(tap)) { Rebuild(); return; } // it says so in the list
         ChangeSettings([tap](Json &s) { s.set("pauseKey", tap); });
     });
     Push(T("Record Shortcut…"), [] {
@@ -480,7 +497,7 @@ void BuildApps() {
     if (custom) {
         for (const auto &info : kSwitchKeys) {
             std::string id = info.id;
-            Check(T(info.name), HasKey(own, id), true, [app, id](bool on) {
+            Check(T(info.name), HasKey(own, id), HasKey(own, id) || !Pauses(id), [app, id](bool on) {
                 ChangeApp(app, [id, on](Json &e) { e.set("switchKeys", WithKey(e["switchKeys"], id, on)); });
             }, 180);
         }

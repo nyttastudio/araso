@@ -91,6 +91,24 @@ import Testing
         #expect(field.text == "")
     }
 
+    /// Held with its boundary (`holdSpace`), the word is switched with it, where the field gives it back.
+    @Test func aSwitchKeyWithCommandSwitchesAHeldWord() {
+        let policies = AppPolicies(overrides: ["test.hold": .init(holdSpace: true)])
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("araso-cmd-\(UUID().uuidString).json")
+        let session = InputSession(engine: DictionaryEngine(base: sharedEngine, storeURL: url), policies: policies)
+        session.activate(app: "test.hold")
+        for ch in "dkssud" { session.handle(.letter(ch), client: field) }
+        #expect(session.handle(.printable(" "), client: field))
+        #expect(marked == "안녕 ")
+        session.commandPressed(client: field, heldWordOnly: false, switching: true)
+        #expect(marked == nil)
+        #expect(field.text == "안녕 ")
+        #expect(session.handle(.cycle, client: field))
+        #expect(field.text == "dkssud ")
+        #expect(session.handle(.cycle, client: field))
+        #expect(field.text == "안녕 ")
+    }
+
     /// With nothing being typed, ⌘ changes nothing: the word just committed can still be flipped.
     @Test func commandWithNothingTypedLeavesTheFlipWindowOpen() {
         type("dkssud ")

@@ -624,6 +624,32 @@ final class Harness {
         #expect(h.document.text == "안녕 ")
     }
 
+    /// The right Ctrl as a switch key: the held word it puts in as it goes down is switched as it goes up.
+    @Test func rightCtrlSwitchesAHeldWord() throws {
+        let h = try Harness(settings: #"{ "pauseKey": "off" }"#,
+                            apps: #"{ "*": { "switchKeys": ["rightCommand"] }, "notepad.exe": { "holdSpace": true } }"#)
+        h.type("dkssud ")
+        #expect(h.document.text == "안녕 ")
+        #expect(h.tap(Keys.rightCtrl, Keys.rightCtrlUp))
+        #expect(h.document.text == "dkssud ")
+    }
+
+    /// 한자 as a switch key is the app's while paused or with Araso off there.
+    @Test func hanjaAsASwitchKeyIsTheAppsWherePaused() throws {
+        let hanja = WindowsKey(vk: KeyMapper.vkHanja, scan: 0x71)
+        let switching = #""*": { "switchKeys": ["rightCommand"] }"#
+        let h = try Harness(settings: #"{ "pauseKey": {"keyCode": 96, "modifiers": [], "key": "F5"} }"#, apps: "{ \(switching) }")
+        h.type("dkssud")
+        #expect(h.press(hanja))
+        #expect(h.document.text == "dkssud")
+        #expect(h.press(WindowsKey(vk: 0x74, scan: 0x3F))) // paused
+        #expect(!h.send(ServiceRequest(op: .test, client: h.client, key: hanja)).reply.handled)
+        #expect(!h.press(hanja))
+        let off = try Harness(settings: #"{ "pauseKey": "off" }"#, apps: #"{ "notepad.exe": { "enabled": false }, \#(switching) }"#)
+        #expect(!off.send(ServiceRequest(op: .test, client: off.client, key: hanja)).reply.handled)
+        #expect(!off.press(hanja))
+    }
+
     /// Ctrl+V reaches the text service as a key, and `.other` puts the word in before the app gets it,
     /// so a word without a boundary keeps composing on Ctrl: a Ctrl let go on its own, or the
     /// virtual left Ctrl that AltGr sends with a symbol, doesn't split the word.
@@ -866,6 +892,25 @@ final class Harness {
         #expect(on.runtime.handle(request).problem == "arasos")
         let inAnApp = try Harness(settings: #"{ "japanese": false }"#, apps: #"{ "line.exe": { "japanese": true } }"#)
         #expect(inAnApp.runtime.handle(request).problem == "arasos")
+    }
+
+    /// Win+J and Win+K type no kana on Windows, so they can switch with Japanese on too.
+    @Test func recordingWinJWithJapaneseOn() throws {
+        let h = try Harness(settings: #"{ "japanese": true }"#)
+        var request = ServiceRequest(op: .shortcut)
+        request.key = WindowsKey(vk: 0x4A, scan: 0x24, win: true)
+        for switching in [true, false] {
+            request.switching = switching
+            #expect(h.runtime.handle(request).problem == nil)
+        }
+    }
+
+    /// One pause key for every app: it can't be a switch key of any.
+    @Test func thePauseKeyCantBeAnAppsSwitchKey() throws {
+        let h = try Harness(apps: #"{ "line.exe": { "switchKeys": [{"keyCode": 96, "modifiers": [], "key": "F5"}] } }"#)
+        var request = ServiceRequest(op: .shortcut)
+        request.key = WindowsKey(vk: 0x74, scan: 0x3F)
+        #expect(h.runtime.handle(request).problem == "switchKey")
     }
 
     /// A recorded F6 switches the word, with Japanese turned on since too.

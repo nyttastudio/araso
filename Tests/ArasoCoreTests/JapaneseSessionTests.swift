@@ -300,6 +300,20 @@ import Testing
         #expect(!field.text.contains("きょう"))
     }
 
+    /// The same where the switch key is a ⌘'s, which puts the phrase in before the key comes.
+    @Test func aSwitchKeyWithCommandShowsALivePhrasesKanaFirst() {
+        let session = InputSession(engine: session.engine, converter: converter, japaneseEnabled: true, liveConversion: true)
+        for ch in "kyouhaiitenkidesune" { _ = session.handle(.letter(ch), client: field) }
+        session.commandPressed(client: field, heldWordOnly: false, switching: true)
+        #expect(field.text == "今日はいい天気ですね")
+        #expect(session.handle(.cycle, client: field))
+        #expect(field.text == "きょうはいいてんきですね")
+        #expect(session.handle(.cycle, client: field))
+        #expect(!field.text.contains("きょう"))
+        for _ in 0..<4 where field.text != "今日はいい天気ですね" { session.handle(.cycle, client: field) }
+        #expect(field.text == "今日はいい天気ですね")
+    }
+
     /// Where Esc isn't a switch key, it cancels a phrase showing its kana anyway at once, as it
     /// does a converted one once that is back to its kana.
     @Test func escapeCancelsAKanaShownLivePhrase() {

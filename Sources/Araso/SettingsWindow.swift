@@ -180,6 +180,8 @@ final class SettingsModel: ObservableObject {
     @Published private(set) var apps: [AppRow] = []
     /// Japanese on under Languages or in an app of its own: its options apply then.
     var japaneseUsed: Bool { settings.japanese || apps.contains { $0.entry.japanese == true } }
+    /// The switch keys of the default and of every app with its own: the pause key can't be one.
+    var allSwitchKeys: Set<SwitchKey> { apps.reduce(into: defaultPolicy.switchKeys) { $0.formUnion($1.entry.switchKeys ?? []) } }
     /// dictionary.json: the user's words first, then learned ones, each by keys.
     @Published private(set) var entries: [UserDictionary.Entry] = []
 
@@ -762,7 +764,7 @@ private struct KeysPane: View {
                         RowLabel(title: L("Pause"),
                                  detail: L("Keys go through as typed in that text field, for hjkl in terminal programs. Press it again to resume."))
                         Spacer(minLength: 8)
-                        PauseKeyPicker(selection: model.settings.pauseKey, switchKeys: model.defaultPolicy.switchKeys,
+                        PauseKeyPicker(selection: model.settings.pauseKey, switchKeys: model.allSwitchKeys,
                                        recorder: pauseRecorder) {
                             model.set(\.pauseKey, $0)
                         }
@@ -780,7 +782,7 @@ private struct KeysPane: View {
 /// The recorder that replaces the pop-up keeps one width, so typing into it moves nothing.
 private struct PauseKeyPicker: View {
     let selection: PauseKey
-    /// The default's switch keys, which can't pause too.
+    /// The switch keys of the default and of every app, which can't pause too.
     let switchKeys: Set<SwitchKey>
     @ObservedObject var recorder: ShortcutRecorder
     let set: (PauseKey) -> Void
@@ -811,6 +813,7 @@ private struct PauseKeyPicker: View {
             }
         }
         .onDisappear { recorder.stop() }
+        .onChange(of: switchKeys) { _ in recorder.stop() } // checked as they were when recording started
     }
 
     private func choice(_ title: String, _ key: PauseKey) -> some View {
@@ -1167,6 +1170,10 @@ private struct SwitchKeysMenu: View {
             }
         }
         .onDisappear { recorder.stop() }
+        // Recording checks keys against these, and adds to them, as they were when it started.
+        .onChange(of: pauseKey) { _ in recorder.stop() }
+        .onChange(of: japanese) { _ in recorder.stop() }
+        .onChange(of: effective) { _ in recorder.stop() }
     }
 
     private var menu: some View {
@@ -1178,7 +1185,7 @@ private struct SwitchKeysMenu: View {
             Divider()
             ForEach(SwitchKey.choices(own ?? effective, inherited), id: \.self) { key in
                 Toggle(key.displayName, isOn: Binding(get: { (own ?? effective).contains(key) }, set: { change(key, on: $0) }))
-                    .disabled(key == pauseKey.switchKey && !(own ?? effective).contains(key))
+                    .disabled(!(own ?? effective).contains(key) && (key == pauseKey.switchKey || (japanese && key.typesKana)))
             }
             Divider()
             Button(L("Choose Your Own…")) {

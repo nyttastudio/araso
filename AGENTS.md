@@ -141,9 +141,9 @@ tests use `FakeTextField`). It owns the preview and hysteresis, commits, Esc rea
   one; so too one the user recorded (#140: `SwitchKey.shortcut`, stored in the same list as `pauseKey`
   stores one; `SwitchKey.init(_:)` names ⌥Space and ⇧Esc; `AppPolicy.switches`, `KeyMapper.sessionKey`),
   on key down, so never held for guesses. Right ⌘ and ⌘ shortcuts come after ⌘ went down: there
-  `commandPressed(switching:)` (`AppPolicy.commandSwitches`) puts the word in as the word just committed,
-  which the key then switches. In vim's normal mode a recorded shortcut is vim's. `ShortcutRecorder` (macOS)
-  refuses the pause key, and the kana keys (⌃J, ⌃K, F6, F7: `typesKana`) where Japanese is used (`japaneseUsed`;
+  `commandPressed(switching:)` (`AppPolicy.commandSwitches`) puts the word in as the word just committed (a held
+  one with its boundary; live conversion's kanji with `Committed.kanaFirst`), which the key then switches. In vim's normal mode a recorded shortcut is vim's. `ShortcutRecorder` (macOS)
+  refuses the pause key (which can't be a switch key of any app either, `allSwitchKeys`), and the kana keys (⌃J, ⌃K, F6, F7: `typesKana`) where Japanese is used (`japaneseUsed`;
   turned on later, the recorded key still switches, and `KanaKeyNote` says so); `SystemShortcutNote` says when macOS uses the shortcut too (`CopySymbolicHotKeys`). An unchosen Esc or ⇧Esc commits and goes to the app. Esc still goes back to the kana in the
   candidate window and with live conversion. `AppPolicies.migrateSwitchKey` moves the
   `switchKey` of builds between 0.1.8 and 0.1.9 (settings.json, never released) into `"*"`; an
