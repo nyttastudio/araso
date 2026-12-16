@@ -55,7 +55,8 @@ struct SwitchKeyInfo {
     const char *name;
     const char *note;
 };
-extern const SwitchKeyInfo kSwitchKeys[5];
+constexpr size_t kSwitchKeyCount = 7;
+extern const SwitchKeyInfo kSwitchKeys[kSwitchKeyCount];
 
 QString Q(const std::string &text);
 QString T(const char *english);
@@ -72,8 +73,11 @@ void ChangeSettings(const std::function<void(Json &)> &edit);
 void ChangeDefault(const std::function<void(Json &)> &edit);
 Json AppEntry(const std::string &app);
 void ChangeApp(const std::string &app, const std::function<void(Json &)> &edit);
-bool HasKey(const Json &keys, const std::string &id);
-Json WithKey(const Json &keys, const std::string &id, bool on);
+/// `key` is a named switch key's id or a recorded shortcut, as `switchKeys` lists them.
+bool HasKey(const Json &keys, const Json &key);
+Json WithKey(const Json &keys, const Json &key, bool on);
+/// A recorded shortcut's name: Ctrl+Alt+P.
+QString ShortcutName(const Json &shortcut);
 QString KeyNames(const Json &keys);
 /// Tells the addon the files changed (`kanjiReset`: it reset the kanji order too).
 void TellInputMethod(bool kanjiReset = false);

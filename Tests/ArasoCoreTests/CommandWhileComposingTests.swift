@@ -51,6 +51,64 @@ import Testing
         #expect(field.text == "hello 안녕")
     }
 
+    /// A ⌘ that may be a switch key's (right ⌘, ⌘J) puts the word in the same, as the one just
+    /// committed, so the key then switches it; without that there was nothing left to switch.
+    @Test func aSwitchKeyWithCommandStillSwitchesTheWord() {
+        type("hello ")
+        type("dkssud")
+        session.commandPressed(client: field, heldWordOnly: false, switching: true)
+        #expect(marked == nil)
+        #expect(field.text == "hello 안녕")
+        #expect(session.handle(.cycle, client: field))
+        #expect(field.text == "hello dkssud")
+    }
+
+    @Test func pasteStillLandsAfterTheWordWhereCommandMaySwitch() {
+        type("dkssud")
+        session.commandPressed(client: field, heldWordOnly: false, switching: true)
+        field.insertText("world", replacing: nil)
+        #expect(field.text == "안녕world")
+        type(" ")
+        #expect(field.text == "안녕world ")
+    }
+
+    /// What the app did on that ⌘ without showing the key: a switch key after it leaves it alone.
+    @Test func aSwitchAfterAnUnseenPasteLeavesThePaste() {
+        type("dkssud")
+        session.commandPressed(client: field, heldWordOnly: false, switching: true)
+        field.insertText("world", replacing: nil)
+        session.handle(.cycle, client: field)
+        #expect(field.text.hasSuffix("world"))
+    }
+
+    @Test func aSwitchAfterAnUnseenDeletePutsNothingBack() {
+        type("hello ")
+        type("dkssud")
+        session.commandPressed(client: field, heldWordOnly: false, switching: true)
+        field.text = ""
+        field.cursor = 0
+        session.handle(.cycle, client: field)
+        #expect(field.text == "")
+    }
+
+    /// Held with its boundary (`holdSpace`), the word is switched with it, where the field gives it back.
+    @Test func aSwitchKeyWithCommandSwitchesAHeldWord() {
+        let policies = AppPolicies(overrides: ["test.hold": .init(holdSpace: true)])
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("araso-cmd-\(UUID().uuidString).json")
+        let session = InputSession(engine: DictionaryEngine(base: sharedEngine, storeURL: url), policies: policies)
+        session.activate(app: "test.hold")
+        for ch in "dkssud" { session.handle(.letter(ch), client: field) }
+        #expect(session.handle(.printable(" "), client: field))
+        #expect(marked == "안녕 ")
+        session.commandPressed(client: field, heldWordOnly: false, switching: true)
+        #expect(marked == nil)
+        #expect(field.text == "안녕 ")
+        #expect(session.handle(.cycle, client: field))
+        #expect(field.text == "dkssud ")
+        #expect(session.handle(.cycle, client: field))
+        #expect(field.text == "안녕 ")
+    }
+
     /// With nothing being typed, ⌘ changes nothing: the word just committed can still be flipped.
     @Test func commandWithNothingTypedLeavesTheFlipWindowOpen() {
         type("dkssud ")

@@ -333,7 +333,8 @@ With Japanese on, numbers and symbols can be Japanese too.
 
 Choose the keys that switch readings in the settings window's **Keys** pane, keycaps you click:
 right ⌥ tapped alone, ⌥Space, right ⇧ tapped alone, Esc and ⇧Esc, as many as you like. By default
-they are **right ⌥ tapped alone** and **⇧Esc**. A key not chosen goes to the app.
+they are **right ⌥ tapped alone** and **⇧Esc**. A key not chosen goes to the app. For any other key,
+click **Choose Your Own…** and press it.
 
 Pressing one shows the word's readings in a vertical strip under it (`dkssud`, then `안녕`, a row each); ↓ and ↑ move to the next and the one before. The reading on
 screen sits in a blue capsule like the one macOS shows under the caret when you switch input sources,
@@ -353,6 +354,15 @@ is none with Reduce motion on in System Settings.
   also see an Esc the input method took, so they may close their window or cancel the input while
   the word changes. With nothing to change, Esc goes to the app.
 - **⇧Esc**: with nothing to change, it does nothing and never reaches the app.
+- **Your own**: a shortcut with ⌘, ⌃ or ⌥, ⇧Space, a function key alone, or right ⌘ or ⌃ tapped alone. The
+  pause key can't be chosen, and the kana keys (⌃J, ⌃K, F6, F7) only while Japanese is on nowhere. Turn
+  Japanese on after that and the key still switches languages: use the other one for kana (F7 if you
+  chose ⌃K). You are told when macOS uses the shortcut itself. With several input sources macOS takes ⌃Space first: turn that off in System Settings →
+  Keyboard → Keyboard Shortcuts → Input Sources. A shortcut acts as it goes down, so it can't be held for
+  [typo guesses](#typo-guesses), and one the app also has in its menus may reach the app first. ⌘ puts the
+  word in as it goes down, so a key with ⌘ can't switch in a terminal, where a word can't be changed once
+  in. On Windows and Linux: combinations with Ctrl, Alt or Win (Super), and right Ctrl tapped alone (on
+  Linux right Super too).
 
 The per-app settings can choose other keys for one app: switch with Esc by default, say, and leave
 Esc out where it has to reach the app, as in an editor. The input menu's "Esc Switches Language"
@@ -496,7 +506,7 @@ in the input menu.
 
 Change the pause key under **Keys** in the settings window: right ⌘, ⌥, ⇧ or ⌃ tapped on its own, a
 recorded shortcut (one with ⌘, ⌃ or ⌥, like ⌃⌥P, or a function key alone), or none. A key that
-switches languages (right ⌥ or ⇧, ⌥Space) or types kana (⌃J, ⌃K, F6, F7) can't be chosen. A
+switches languages or types kana (⌃J, ⌃K, F6, F7) can't be chosen. A
 shortcut the app also has in its menus may reach the app first.
 
 ### vim
@@ -614,7 +624,7 @@ unless you list it.
 | --- | --- | --- |
 | `enabled` | `true` | `false` passes every key through (plain English). |
 | `conversionThreshold` | `0.5` | Convert away from the typed letters only when at least this sure. `0.97` (Strict) keeps short shell commands from turning into Hangul in a terminal; `0.5` converts more Korean when you write prose. |
-| `switchKeys` | `["rightOption", "shiftEscape"]` | The keys that switch readings ([language switch keys](#language-switch-keys)): `"rightOption"` (right ⌥ tapped alone), `"optionSpace"` (⌥Space), `"rightShift"` (right ⇧ tapped alone), `"escape"` (Esc), `"shiftEscape"` (⇧Esc). A key not chosen goes to the app. `escapeToApp`, from 0.1.8 and earlier, is read and carried over. |
+| `switchKeys` | `["rightOption", "shiftEscape"]` | The keys that switch readings ([language switch keys](#language-switch-keys)): `"rightOption"` (right ⌥ tapped alone), `"optionSpace"` (⌥Space), `"rightShift"` (right ⇧ tapped alone), `"escape"` (Esc), `"shiftEscape"` (⇧Esc), `"rightCommand"` (right ⌘ tapped alone), `"rightControl"` (right ⌃ tapped alone), or a shortcut as in `pauseKey`: `{ "keyCode": 49, "modifiers": ["control"], "key": "Space" }`. 0.6.7 and earlier can't read a list with a shortcut in it and use the default. A key not chosen goes to the app. `escapeToApp`, from 0.1.8 and earlier, is read and carried over. |
 | `holdSpace` | `false` | Space or a punctuation mark (not a digit) goes inside the underline instead of ending the word. Like a word being typed, a switch key changes it and Delete deletes; the next word puts it in with that character. For terminals, which can't change a committed word, so set per app only (not in `"*"`); Return only confirms it, and text replacements don't fire. |
 | `fullWidth` | `true` | `false` keeps numbers and spaces half-width in this app whatever the full-width settings say (terminals, code editors). |
 | `japanese` | none | Japanese in this app. Left out, it follows `japanese` in `settings.json`; `false` decides words here between Korean and English only (no conversion, no live conversion) even with Japanese on, and `true` types Japanese here even with it off. Per app only. |

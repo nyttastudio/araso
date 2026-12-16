@@ -78,6 +78,7 @@ its protocol and much of its shape.
 | bundle identifier (`apps.json`) | the program name fcitx5 reports, lowercase (`firefox`, `org.gnome.texteditor`, `kitty`) | A key ending in `.` still matches as a prefix. Wayland's text-input doesn't name the app: there the default applies. |
 | right ⌥ tap (switch key) | right Alt (AltGr) tap, or the 한/영 key | fcitx5 takes 한/영 (`Hangul`) to turn input methods on and off before an input method sees it; in a field Araso types in, the addon takes it first (a `PreInputMethod` watcher) where right Alt is a switch key, and leaves it to fcitx5 elsewhere. |
 | right ⇧ tap, ⌥Space, Esc, ⇧Esc | right Shift tap, Alt+Space, Esc, Shift+Esc | |
+| a switch key of one's own (⌃Space, right ⌘ tap) | Ctrl/Alt/Super + key, an F-key, right Ctrl or Super tap | As on Windows. fcitx5 takes its own trigger keys (Ctrl+Space by default) before an input method sees them. |
 | ⌘ | Ctrl (the shortcut key), as on Windows | Right Ctrl tapped alone pauses (the default); the 한자 key too. Super plays ⌃. |
 | pause shortcut | Ctrl/Alt/Super + key | settings.json keeps macOS key codes and modifier names, so the file is the same everywhere. |
 | ⌃J/⌃K, F6/F7 | F6/F7 | As on Windows. |

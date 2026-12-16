@@ -55,8 +55,8 @@ public struct ServiceRequest: Codable, Sendable {
         case decide
         /// The readings some keys can be added to the dictionary as (`keys`), for the Dictionary pane.
         case readings
-        /// A key pressed to record the pause shortcut (`key`): the shortcut as settings.json stores
-        /// it, and why it can't pause if it can't.
+        /// A key pressed to record the pause shortcut, or a switch key with `switching` (`key`): the
+        /// shortcut as settings.json stores it, and why it can't be one if it can't.
         case shortcut
     }
 
@@ -75,6 +75,8 @@ public struct ServiceRequest: Codable, Sendable {
     public var keys: String?
     /// `readings`: the language of the dictionary entry being changed, offered even where it is off.
     public var language: String?
+    /// `shortcut`: recorded to switch languages, not to pause.
+    public var switching: Bool?
     /// `key`: the text service kept the key from the app (`test` said so), so it can't go there.
     public var claimed: Bool?
     /// `test`: the key is going up.
@@ -319,9 +321,11 @@ public struct ServiceResponse: Codable, Equatable, Sendable {
     public var decision: TraceInfo?
     /// For `readings`: each reading the keys can go in as, in the switch key's order.
     public var choices: [Choice]?
-    /// For `shortcut`: the shortcut, its name as Windows writes it, and `types`, `arasos` or
-    /// `switchKey` when it can't pause.
+    /// For `shortcut`: the shortcut, its name as Windows writes it, and `types`, `arasos`,
+    /// `switchKey` or `pauseKey` when it can't be used.
     public var shortcut: PauseKey.Shortcut?
+    /// The shortcut as `switchKeys` stores it: its name where it has one (Alt+Space).
+    public var switchKey: SwitchKey?
     public var shortcutName: String?
     public var problem: String?
     public var error: String?

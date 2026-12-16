@@ -107,8 +107,12 @@ public enum KeyMapper {
         return byScan[key.scan]
     }
 
-    /// The key as InputSession takes it (InputController's `key(for:)` on macOS).
-    public static func sessionKey(_ key: WindowsKey, policy: AppPolicy) -> InputSession.Key {
+    /// The key as InputSession takes it (InputController's `key(for:)` on macOS). In vim's normal
+    /// mode a recorded shortcut is vim's.
+    public static func sessionKey(_ key: WindowsKey, policy: AppPolicy, inVimNormalMode: Bool = false) -> InputSession.Key {
+        if !inVimNormalMode, let code = macKeyCode(key), policy.switches(keyCode: code, modifiers: modifiers(key)) {
+            return .cycle // a shortcut recorded as a switch key
+        }
         let modifiers = modifiers(key).intersection([.command, .control, .option])
         if modifiers == .option, !key.shift, key.vk == vkSpace, policy.switchKeys.contains(.optionSpace) {
             return .cycle // Alt+Space chosen as a switch key
@@ -255,7 +259,7 @@ public enum KeyMapper {
     }
 }
 
-/// Right modifier taps: a switch key (right Alt, right Shift, 한/영) or the pause key, pressed and
+/// Right modifier taps: a switch key (right Alt or Shift, 한/영, right Ctrl or Super when chosen) or the pause key, pressed and
 /// released on its own within half a second, or a switch key held longer for the guesses
 /// (InputController's `switchTapChanged` and `pauseTapChanged` on macOS).
 public struct TapTracker: Sendable {
@@ -289,7 +293,7 @@ public struct TapTracker: Sendable {
             return
         }
         pauseDown = nil // another modifier joined in
-        let isSwitch = (code == 61 && switchKeys.contains(.rightOption)) || (code == 60 && switchKeys.contains(.rightShift))
+        let isSwitch = switchKeys.contains { $0.tap?.keyCode == code }
         switchDown = isSwitch && others.isEmpty ? (code, now) : nil
     }
 

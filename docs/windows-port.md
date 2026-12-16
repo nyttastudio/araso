@@ -66,6 +66,7 @@ new. This file maps each macOS piece to its Windows one and says where the two d
 | bundle identifier (`apps.json`) | exe name, lowercase (`notepad.exe`, `code.exe`) | A key ending in `.` still matches as a prefix. |
 | right ⌥ tap (switch key) | right Alt tap, or the 한/영 key | On Korean keyboard types where right Alt is `VK_HANGUL` it is still right Alt (scan 0x38, extended; WPF gives no scan code, so `MapVirtualKey` says): it acts as it goes up, a hold lists the guesses. A 한/영 key of its own switches as it goes down (some keyboards send no release for it). A lone right Alt's release is taken, so the app doesn't open its menu bar. |
 | right ⇧ tap, ⌥Space, Esc, ⇧Esc | right Shift tap, Alt+Space, Esc, Shift+Esc | Alt+Space is taken only when chosen. |
+| a switch key of one's own (⌃Space, right ⌘ tap) | Ctrl/Alt/Win + key, an F-key, right Ctrl tap | Recorded in the settings window (the bridge's `shortcut` with `switching`) and stored as on macOS. No right Win tap: it opens the Start menu. Ctrl going down keeps the word being typed, so Ctrl shortcuts switch it as it is. |
 | ⌘ | Ctrl (the shortcut key) | Right Ctrl tapped alone pauses (`rightCommand`, the default), and Ctrl going down puts a held word in before a paste. The 한자 key pauses as it goes down. The Windows key plays ⌃ (`rightControl`). |
 | pause shortcut (⌃⌥P) | Ctrl/Alt/Win + key | settings.json keeps macOS key codes and modifier names on both, so the file is the same; `KeyMapper` maps scan codes to them. |
 | ⌃J/⌃K, F6/F7 | F6/F7 | Ctrl+J/K are app shortcuts on Windows. |

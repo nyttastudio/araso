@@ -250,10 +250,17 @@ public final class ServiceRuntime {
             let shortcut = PauseKey.Shortcut(keyCode: code, modifiers: KeyMapper.modifiers(key), key: name)
             response.shortcut = shortcut
             response.shortcutName = KeyMapper.shortcutName(shortcut, on: platform)
-            switch shortcut.problem(switchKeys: AppPolicies.load().defaultPolicy.switchKeys) {
+            response.switchKey = SwitchKey(shortcut)
+            let policies = AppPolicies.load(), settings = Settings.load()
+            let problem = request.switching == true
+                ? shortcut.switchProblem(pauseKey: settings.pauseKey, japanese: policies.japaneseUsed(default: settings.japanese),
+                                         controlKana: false)
+                : shortcut.problem(switchKeys: policies.allSwitchKeys, controlKana: false)
+            switch problem {
             case .types?: response.problem = "types"
             case .arasos?: response.problem = "arasos"
             case .switchKey?: response.problem = "switchKey"
+            case .pauseKey?: response.problem = "pauseKey"
             case nil: break
             }
         case .vim:
@@ -402,7 +409,10 @@ public final class ServiceRuntime {
             // one: here, on Windows and Linux alike, a shortcut such as Ctrl+V reaches the text
             // service as a key and `.other` puts the word in first, so a word without a boundary
             // keeps composing through a Ctrl let go on its own or AltGr's virtual left Ctrl.
-            if modifier.isCommand { session.commandPressed(client: field, heldWordOnly: true) }
+            if modifier.isCommand {
+                let switching = session.policy.commandSwitches(rightKey: modifier == .rightControl, pauseKey: settings.pauseKey)
+                session.commandPressed(client: field, heldWordOnly: true, switching: switching)
+            }
             client.taps.down(modifier, held: KeyMapper.modifiers(key), pauseKey: settings.pauseKey,
                              switchKeys: session.policy.switchKeys)
             return false
@@ -416,7 +426,11 @@ public final class ServiceRuntime {
             return true
         }
         if key.vk == KeyMapper.vkHanja {
-            guard settings.pauseKey == .tap(.rightCommand) else { return false }
+            guard settings.pauseKey == .tap(.rightCommand) else {
+                guard hanjaSwitches(session) else { return false }
+                _ = session.handle(.cycle, client: field)
+                return true
+            }
             togglePause(session, field, ui: &ui)
             return true
         }
@@ -425,7 +439,7 @@ public final class ServiceRuntime {
             togglePause(session, field, ui: &ui)
             return true
         }
-        let sessionKey = KeyMapper.sessionKey(key, policy: session.policy)
+        let sessionKey = KeyMapper.sessionKey(key, policy: session.policy, inVimNormalMode: session.inVimNormalMode)
         let handled = session.handle(sessionKey, client: field)
         if !handled { replaceShortcut(after: sessionKey, field: field, session: session) }
         // The settings window's Try Typing shows how each word was decided; only there.
@@ -436,6 +450,12 @@ public final class ServiceRuntime {
                                  partial: trace.partial)
         }
         return handled
+    }
+
+    /// Whether 한자 switches languages here: the right Ctrl of a Korean keyboard, chosen as a switch
+    /// key. Paused, with Araso off or in vim's normal mode it is the app's.
+    private func hanjaSwitches(_ session: InputSession) -> Bool {
+        session.policy.switchKeys.contains(.rightCommand) && session.policy.enabled && !session.paused && !session.inVimNormalMode
     }
 
     /// Whether the text service keeps a key from the app (`test`). Letters, digits, Space and
@@ -454,11 +474,14 @@ public final class ServiceRuntime {
         if key.vk == KeyMapper.vkHangul {
             return session.policy.switchKeys.contains(.rightOption) && !session.inVimNormalMode
         }
-        if key.vk == KeyMapper.vkHanja { return settings.pauseKey == .tap(.rightCommand) }
+        if key.vk == KeyMapper.vkHanja {
+            return settings.pauseKey == .tap(.rightCommand) || hanjaSwitches(session)
+        }
         if case .shortcut(let shortcut) = settings.pauseKey, let code = KeyMapper.macKeyCode(key),
            shortcut.matches(keyCode: code, modifiers: KeyMapper.modifiers(key)) { return true }
-        let sessionKey = KeyMapper.sessionKey(key, policy: session.policy)
-        if sessionKey == .cycle { return true }
+        let sessionKey = KeyMapper.sessionKey(key, policy: session.policy, inVimNormalMode: session.inVimNormalMode)
+        // Paused, or with Araso off here, a switch key is the app's.
+        if sessionKey == .cycle { return session.policy.enabled && !session.paused }
         if session.paused || session.inVimNormalMode { return false }
         switch sessionKey {
         case .letter, .printable, .shiftSpace:

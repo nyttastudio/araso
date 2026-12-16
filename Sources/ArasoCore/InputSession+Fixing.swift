@@ -464,19 +464,22 @@ extension InputSession {
     /// The word being typed only confirmed, the caret after it: the word just committed, with no
     /// boundary, so a switch key still changes it as after Space. False, nothing done, for a held
     /// word or where the field gives no place for it. Without `insert`, the word stays marked, for a
-    /// guess to take its place.
-    func confirmTyped(_ client: TextClient, insert: Bool = true) -> Bool {
+    /// guess to take its place. With `held`, a held word goes in too, with its boundary.
+    func confirmTyped(_ client: TextClient, insert: Bool = true, held: Bool = false) -> Bool {
         let marked = client.markedRange()
         let location = marked.location != NSNotFound ? marked.location : client.selectedRange().location
-        guard heldBoundary == nil, location != NSNotFound else { return false }
+        guard held || heldBoundary == nil, location != NSNotFound else { return false }
         let previous = previousLanguage
         passedRun = nil
+        let boundary = heldBoundary.map(String.init) ?? "", typed = heldTyped.map(String.init)
+        heldBoundary = nil
         let word = finishWord()
-        if insert { client.insertText(word.text, replacing: nil) }
-        noteRun(word.text)
+        let text = word.text + (word.language == .korean ? boundary : typed ?? boundary)
+        if insert { client.insertText(text, replacing: nil) }
+        noteRun(text)
         lastCommit = Committed(keys: word.keys, decided: word.decided, committedAs: word.language,
-                               language: word.language, text: word.text, boundary: "",
-                               location: location, previous: previous, learns: !inURLRun)
+                               language: word.language, text: text, boundary: boundary,
+                               location: location, previous: previous, learns: !inURLRun, typedBoundary: typed)
         return true
     }
 

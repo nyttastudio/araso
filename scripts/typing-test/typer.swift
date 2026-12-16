@@ -5,6 +5,7 @@
 // usage: typer <cases.tsv> <Araso.app> [probe]    each line: script<TAB>expected
 // probe: the keys of 안녕 + Space on the suite's layout (dkssud on 2-set, the default).
 // script: characters as typed; ⏎ Return, ⎋ Esc, ⇧ Shift+Esc, ⌫ Delete, ← → ↑ ↓ arrows, ⇠ ⇢ Shift+←/→;
+// ⌘ ⌃ the right one tapped alone, Ⓙ ⌘J, ⑤ F5, ␢ ⇧Space (switch keys of one's own, switchkeys.tsv);
 // ◆ right ⌥ held past the long press (lists guesses, `SlipGuesser`);
 // 🔒 a terminal starts waiting for a password, 🅡 a full-screen program (vim), 🔓 neither (a shell);
 // 🔏 a pty nobody's terminal is in a password's mode (WebDriverAgent's output, #83), until 🔓.
@@ -74,21 +75,37 @@ let keyCodes: [Character: (CGKeyCode, Bool)] = {
 
 func press(_ ch: Character) {
     if "🔒🅡🔓🔏".contains(ch) { return setTerminal(ch) }
-    if ch == "◆" { return holdRightOption() }
+    if ch == "◆" { return tap(61, .maskAlternate, held: 600_000, after: 1_000_000) }
+    if ch == "⌘" { return tap(54, .maskCommand, held: 60_000, after: 300_000) }
+    if ch == "⌃" { return tap(62, .maskControl, held: 60_000, after: 300_000) }
+    if ch == "Ⓙ" { // left ⌘ goes down first, as a finger does it
+        modifier(55, .maskCommand, down: true)
+        usleep(60_000)
+        key(38, .maskCommand)
+        modifier(55, .maskCommand, down: false)
+        usleep(300_000)
+        return
+    }
+    if ch == "⑤" { key(96, []); usleep(300_000); return }
+    if ch == "␢" { key(49, .maskShift); usleep(300_000); return }
     guard let (code, shift) = keyCodes[ch] else { fatalError("no key for \(ch)") }
     key(code, shift ? .maskShift : [])
     // Conversion (Space/Return in Japanese) and word commits take a moment.
     usleep(ch == " " || ch == "⏎" ? 250_000 : 45_000)
 }
 
-func holdRightOption() {
-    let source = CGEventSource(stateID: .hidSystemState)
-    for (down, flags, wait) in [(true, CGEventFlags.maskAlternate, useconds_t(600_000)), (false, CGEventFlags(), useconds_t(1_000_000))] {
-        let e = CGEvent(keyboardEventSource: source, virtualKey: 61, keyDown: down)!
-        e.flags = flags
-        e.post(tap: .cghidEventTap)
-        usleep(wait)
-    }
+/// A right modifier pressed and released on its own.
+func tap(_ code: CGKeyCode, _ flag: CGEventFlags, held: useconds_t, after: useconds_t) {
+    modifier(code, flag, down: true)
+    usleep(held)
+    modifier(code, flag, down: false)
+    usleep(after)
+}
+
+func modifier(_ code: CGKeyCode, _ flag: CGEventFlags, down: Bool) {
+    let e = CGEvent(keyboardEventSource: CGEventSource(stateID: .hidSystemState), virtualKey: code, keyDown: down)!
+    e.flags = down ? flag : []
+    e.post(tap: .cghidEventTap)
 }
 
 func key(_ code: CGKeyCode, _ flags: CGEventFlags) {
