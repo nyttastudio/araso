@@ -1047,7 +1047,7 @@ public final class InputSession {
         let live = isLive && conversion == nil && (forced ?? previewLanguage) == .japanese
             && japaneseDisplay() != japaneseReading(partial: true)
         if switching, !keys.isEmpty, conversion == nil, fixing == nil, confirmTyped(client, held: true) {
-            lastCommit?.kanaFirst = live && lastCommit?.committedAs == .japanese
+            if live, lastCommit?.committedAs == .japanese { lastCommit?.kanaFirst = true }
         } else {
             commit(client: client)
         }
