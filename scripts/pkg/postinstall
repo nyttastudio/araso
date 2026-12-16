@@ -30,10 +30,14 @@ if [ -d "$staged" ]; then
 fi
 # The app that opens the settings window, for the Applications folder and Spotlight.
 settings="Applications/Araso Settings.app"
+copied=false
 if [ -d "$app/Contents/Helpers/Araso Settings.app" ]; then
   rm -rf "/$settings"
-  ditto "$app/Contents/Helpers/Araso Settings.app" "/$settings" ||
+  if ditto "$app/Contents/Helpers/Araso Settings.app" "/$settings"; then
+    copied=true
+  else
     echo "Araso: could not put Araso Settings in /Applications" >&2
+  fi
 fi
 # SIGTERM, then SIGKILL whatever is left, and wait until it is gone (as vChewing's installer does):
 # a Araso still running would keep the old code, and registering may start one.
@@ -67,8 +71,8 @@ if [ -n "$user" ] && [ "$user" != root ]; then
     as_user "$lsregister" -u "$home/Library/Input Methods/Araso.app" 2>/dev/null || true
     rm -rf "$home/Library/Input Methods/Araso.app"
   fi
-  # Their Araso Settings too: the package's is in /Applications.
-  if [ -n "$home" ] && [ -d "$home/$settings" ]; then
+  # Their Araso Settings too, once the package's is in /Applications.
+  if $copied && [ -n "$home" ] && [ -d "$home/$settings" ]; then
     as_user "$lsregister" -u "$home/$settings" 2>/dev/null || true
     rm -rf "$home/$settings"
   fi

@@ -118,8 +118,7 @@ enum Uninstaller {
     /// What the pkg installed needs an administrator: macOS's own password prompt, through AppleScript.
     private static func removeAsAdministrator(_ copies: [URL]) throws {
         let shell = copies.map { copy in
-            // In the shell's quotes, inside AppleScript's, which read a backslash first.
-            let path = copy.path.replacingOccurrences(of: "'", with: "'\\\\''")
+            let path = copy.path.replacingOccurrences(of: "'", with: "'\\''")
             let remove = "rm -rf '\(path)'"
             // Araso Settings.app came with the input method's package.
             guard copy.deletingLastPathComponent().lastPathComponent == "Input Methods" else { return remove }
@@ -127,6 +126,8 @@ enum Uninstaller {
             let receipt = Predecessor.all.first { $0.appName == copy.lastPathComponent }?.packageID ?? packageID
             return remove + " && { pkgutil --forget \(receipt) >/dev/null 2>&1; true; }"
         }.joined(separator: " && ")
+            // The whole command, quoted for the shell, goes inside AppleScript's quotes.
+            .replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
         let prompt = L("Araso wants to remove itself from this Mac.")
             .replacingOccurrences(of: "\"", with: "\\\"")
         let source = "do shell script \"\(shell)\" with prompt \"\(prompt)\" with administrator privileges"

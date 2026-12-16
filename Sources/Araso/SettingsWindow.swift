@@ -43,6 +43,27 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 enum SettingsLauncher {
     static let showTab = Notification.Name("com.nyttastudio.inputmethod.Araso.showSettings")
 
+    /// Whether this process is the one to show the window: opened twice at once (the input menu and
+    /// Araso Settings.app), the second can't see yet that the first will have one. A lock on this
+    /// copy's own executable, held until the process ends, so a development build has another.
+    static func claimWindow() -> Bool {
+        guard let path = Bundle.main.executablePath else { return true }
+        let file = Darwin.open(path, O_RDONLY | O_CLOEXEC)
+        guard file >= 0 else { return true }
+        return flock(file, LOCK_EX | LOCK_NB) == 0 || errno != EWOULDBLOCK
+    }
+
+    /// Hands `tab` (nil: the one it shows) to the process that has the window, and quits.
+    static func showOther(tab: SettingsTab?) -> Never {
+        DistributedNotificationCenter.default().postNotificationName(showTab, object: tab?.rawValue,
+                                                                    userInfo: nil, deliverImmediately: true)
+        // Not regular yet, it is still starting and comes to the front by itself.
+        NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
+            .first { $0.activationPolicy == .regular && $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }?
+            .activate()
+        exit(0)
+    }
+
     /// Brings the open settings window to `tab`, or starts one.
     static func open(tab: SettingsTab) {
         let me = ProcessInfo.processInfo.processIdentifier
@@ -80,12 +101,21 @@ enum AppName {
 // MARK: - App
 
 @MainActor
-func runSettingsApp(tab: SettingsTab) -> Never {
+func runSettingsApp(tab: SettingsTab?) -> Never {
     let app = NSApplication.shared
+    let model = SettingsModel(tab: tab ?? .general)
+    let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(model: model)))
+    DistributedNotificationCenter.default().addObserver(forName: SettingsLauncher.showTab, object: nil, queue: .main) { note in
+        let tab = (note.object as? String).flatMap(SettingsTab.init(rawValue:))
+        MainActor.assumeIsolated {
+            if let tab { model.tab = tab }
+            window.makeKeyAndOrderFront(nil)
+        }
+    }
+    // After the observer above: whoever finds the lock taken knows the other process hears it.
+    if !SettingsLauncher.claimWindow() { SettingsLauncher.showOther(tab: tab) }
     app.setActivationPolicy(.regular)
     if let icon = SeamMark.appIcon() { app.applicationIconImage = icon }
-    let model = SettingsModel(tab: tab)
-    let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(model: model)))
     window.title = L("Araso Settings")
     window.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
     // The sidebar and panes paint the whole window; the title bar is just the traffic lights.
@@ -109,13 +139,6 @@ func runSettingsApp(tab: SettingsTab) -> Never {
             Localization.language = chosen // @Published sends before the model's didSet sets it
             window.title = L("Araso Settings")
             app.mainMenu = SettingsAppDelegate.mainMenu()
-        }
-    }
-    DistributedNotificationCenter.default().addObserver(forName: SettingsLauncher.showTab, object: nil, queue: .main) { note in
-        let tab = (note.object as? String).flatMap(SettingsTab.init(rawValue:))
-        MainActor.assumeIsolated {
-            if let tab { model.tab = tab }
-            window.makeKeyAndOrderFront(nil)
         }
     }
     // The input menu may have changed things while the window was in the background, or in

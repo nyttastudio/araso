@@ -33,7 +33,7 @@ if let flag = CommandLine.arguments.firstIndex(of: "--vim") {
 // `Araso --settings [general|keys|apps|typing|learning|about]`: the settings window, started from the input menu.
 if let flag = CommandLine.arguments.firstIndex(of: "--settings") {
     let next = CommandLine.arguments.dropFirst(flag + 1).first
-    MainActor.assumeIsolated { runSettingsApp(tab: next.flatMap(SettingsTab.init(rawValue:)) ?? .general) }
+    MainActor.assumeIsolated { runSettingsApp(tab: next.flatMap(SettingsTab.init(rawValue:))) }
 }
 
 // `Araso --register`: register this bundle as an input method and enable its input source,

@@ -96,11 +96,14 @@ i=0; while pgrep -x Araso >/dev/null && [ $i -lt 30 ]; do sleep 0.1; i=$((i+1));
 # would be the same input method twice.
 rm -rf "$dest/.Araso.app.old"
 echo "installed $dest/Araso.app"
-# The app that opens the settings window, for Spotlight and the Applications folder.
-mkdir -p "$HOME/Applications"
-rm -rf "$HOME/$settings"
-ditto "$dest/Araso.app/Contents/Helpers/Araso Settings.app" "$HOME/$settings"
-echo "installed $HOME/$settings"
+# The app that opens the settings window, for Spotlight and the Applications folder. Araso types
+# without it: failing here doesn't stop the install before --register.
+if mkdir -p "$HOME/Applications" && rm -rf "$HOME/$settings" &&
+  ditto "$dest/Araso.app/Contents/Helpers/Araso Settings.app" "$HOME/$settings"; then
+  echo "installed $HOME/$settings"
+else
+  echo "warning: couldn't put Araso Settings in $HOME/Applications; open the settings from the input menu"
+fi
 
 id=com.nyttastudio.inputmethod.Araso
 enabled=false
