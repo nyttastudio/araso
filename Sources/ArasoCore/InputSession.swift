@@ -411,6 +411,8 @@ public final class InputSession {
     static let recentLimit = 20
     /// Past words being fixed (`Fixing`), shown as marked text where they are.
     public internal(set) var fixing: Fixing?
+    /// Something is being typed, converted, fixed or guessed at, so it is still to go in.
+    public var isComposing: Bool { !keys.isEmpty || conversion != nil || fixing != nil || guessing?.marked == true }
     /// The boundary (Space or a symbol) the word was ended with in an app set to hold it
     /// (`AppPolicy.holdSpace`): the word stays composed, shown with that character, until the next
     /// word starts or another key finishes it. A switch key still cycles it and Delete takes back

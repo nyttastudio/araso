@@ -561,6 +561,12 @@ void Engine::external(const std::string &message) {
         setActiveByDefault(request["on"].asBool());
         return;
     }
+    if (op == "updateChecked") {
+        // Only the menu changes. As a `reload`, the check a minute after fcitx5 starts cut the word
+        // being typed in two, or lost its first keys.
+        if (auto *ic = instance_->mostRecentInputContext()) updateMenu(ic, state(ic));
+        return;
+    }
     // Only what the settings window and vim send; the rest is the text fields' own.
     if (op != "reload" && op != "vim") return;
     Json response = Bridge::shared().request(request);

@@ -65,7 +65,7 @@ public:
     void pick(fcitx::InputContext *ic, int index);
     void pickGuess(fcitx::InputContext *ic, int index);
 
-    /// A request from outside (`ime` socket: the settings window's `reload` and
+    /// A request from outside (`ime` socket: the settings window's `reload`, `updateChecked` and
     /// `activeByDefault`, vim's mode).
     void external(const std::string &message);
 

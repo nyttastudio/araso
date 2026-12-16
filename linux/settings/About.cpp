@@ -82,7 +82,7 @@ void CheckForUpdates() {
         }
         LoadModel();
         // The input menu offers the update too.
-        TellInputMethod();
+        TellUpdateChecked();
         if (g.pane == PaneIndex("about")) Rebuild();
     });
 }
@@ -160,7 +160,7 @@ int CheckUpdateQuietly() {
     FetchRelease(qApp, [&status](const std::string &body) {
         Json answer = Released(body);
         status = answer["upToDate"].asBool() || answer["release"].isObject() ? 0 : 1;
-        TellInputMethod();
+        TellUpdateChecked();
         qApp->quit();
     });
     qApp->exec();

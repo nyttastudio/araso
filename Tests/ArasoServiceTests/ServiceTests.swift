@@ -243,6 +243,19 @@ final class Harness {
         #expect(h.document.composition == nil)
     }
 
+    /// The files read again in the middle of a word, then a request whose edits nobody makes, with no
+    /// field in it: fcitx5's menu drawn again, Windows asking before it sends a key. The word's first
+    /// keys were lost with them; the next key puts them in.
+    @Test(arguments: [ServiceRequest.Op.menu, .test]) func reloadInTheMiddleOfAWordKeepsIt(_ op: ServiceRequest.Op) throws {
+        let h = try Harness()
+        h.type("dkssud gith")
+        _ = h.runtime.handle(ServiceRequest(op: .reload))
+        let ask = h.runtime.handle(ServiceRequest(op: op, client: h.client, key: op == .test ? Keys.left : nil))
+        #expect(ask.reply.ops.isEmpty)
+        h.type("u")
+        #expect(h.document.text.hasPrefix("안녕 gith"))
+    }
+
     @Test func wordIsUnderlinedWhileTyped() throws {
         let h = try Harness()
         h.type("dkssud")

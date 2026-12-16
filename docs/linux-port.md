@@ -56,7 +56,8 @@ its protocol and much of its shape.
   app after the edits it made (Space after a word, typed by the app as on macOS), so `claimed` and
   `replay` aren't used.
 - **One socket** (`$XDG_RUNTIME_DIR/araso/ime`, a datagram per request) takes what comes from
-  outside: the settings window's `reload` (as `settingsChanged` does on macOS) and vim's mode. The
+  outside: the settings window's `reload` (as `settingsChanged` does on macOS), `updateChecked` (only
+  the menu is drawn again) and vim's mode. The
   settings window listens on `…/settings` for the addon's notices (the files changed from the menu,
   Try Typing's traces) and for a second copy's "show this pane".
 

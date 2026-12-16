@@ -277,7 +277,7 @@ public final class ServiceRuntime {
         let field = request.op == .terminated ? SnapshotClient.detached() : SnapshotClient(request.context)
         var reply = ServiceReply()
         var ui = UIState()
-        let session = session(client, field)
+        let session = session(client, field, shown: request.context != nil || request.op == .terminated)
         switch request.op {
         case .focus:
             active = id
@@ -366,8 +366,10 @@ public final class ServiceRuntime {
     }
 
     /// This client's session, rebuilt (after committing what was being typed) when a setting changed.
-    private func session(_ client: Client, _ field: SnapshotClient) -> InputSession {
-        guard client.generation != generation else { return client.session }
+    /// Not by a request that doesn't show the field (`menu`, `test`) in the middle of a word: nobody
+    /// makes its edits, so the word's first keys were lost. The next key, or the field left, does it.
+    private func session(_ client: Client, _ field: SnapshotClient, shown: Bool) -> InputSession {
+        guard client.generation != generation, shown || !client.session.isComposing else { return client.session }
         let fresh = makeSession()
         client.session.commit(client: field)
         client.session.saveConverter(unless: converter, discarded: discardedConverters)
