@@ -6,7 +6,7 @@ import Foundation
 public enum LatinLanguage: String, Codable, CaseIterable, Sendable {
     case english
     /// Norwegian (bokmål): its words count as Latin (`norwegian_words.txt`), æ ø å are letters
-    /// and its inflections (bilen, huset, kjøpte) are known from their stems. The letters æ ø å
+    /// and its noun inflections (bilen, huset) are known from their stems. The letters æ ø å
     /// themselves are typed on the Norsk layout (`LatinLayout.norwegian`), a separate setting.
     case norwegian
 

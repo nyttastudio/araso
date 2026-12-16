@@ -201,6 +201,12 @@ final class InputController: IMKInputController {
             }
             // The kind of key only, never which character: typed text stays out of the log.
             log.debug("handle \(String(describing: key).prefix(while: { $0 != "(" }), privacy: .public) handled=\(handled) app=\(self.session.app ?? "?", privacy: .public)")
+            // A Norsk ⌥ symbol (; : ' " [ {) the session left to the app: the app would type what
+            // ⌥ gives on macOS's own layout (…, æ), so the symbol goes in here.
+            if !handled, case .printable(let symbol) = key, displacedSymbol(event) == symbol {
+                input.insertText(String(symbol), replacementRange: NSRange(location: NSNotFound, length: 0))
+                return true
+            }
             return handled
         }
     }
@@ -494,6 +500,12 @@ final class InputController: IMKInputController {
         LongPressWave.start(word: word, y: underlineY - 3.5)
     }
 
+    /// The symbol ⌥ types on a Norsk letter key (`LatinLayout.displacedSymbol`); nil otherwise.
+    @MainActor private func displacedSymbol(_ event: NSEvent) -> Character? {
+        guard event.modifierFlags.intersection([.command, .control, .option]) == .option else { return nil }
+        return LatinLayout.current.displacedSymbol(keyCode: event.keyCode, shift: event.modifierFlags.contains(.shift))
+    }
+
     /// Maps a key-down event to a session key, preserving shifted arrows and configured switch
     /// keys. Letters use the chosen layout and Shift alone; other shortcuts become `.other`.
     @MainActor private func key(for event: NSEvent) -> InputSession.Key {
@@ -515,10 +527,7 @@ final class InputController: IMKInputController {
         }
         // On the Norsk layout the ; ' [ keys type ø æ å; ⌥ on the same key types the symbol QWERTY
         // has there (; : ' " [ {), so URLs and apostrophes can still be typed.
-        if modifiers == .option, let symbol = LatinLayout.current.displacedSymbol(keyCode: event.keyCode,
-                                                                                  shift: event.modifierFlags.contains(.shift)) {
-            return .printable(symbol)
-        }
+        if let symbol = displacedSymbol(event) { return .printable(symbol) }
         if !modifiers.isEmpty { return .other }
         if event.keyCode == KeyCode.escape, event.modifierFlags.contains(.shift) {
             // Not chosen: the app's ⇧Esc, after the word goes in as shown.

@@ -22,6 +22,23 @@ SHORT = set("""
 """.split())
 # Dialect spellings frequent in subtitles that collide with everyday Korean keys (ska = 남).
 EXCLUDE = {"ska"}
+# Levels set by hand. en (두, Korean prose has it alone at the start of a line) is 20, not 10:
+# still Latin after a Norwegian or Korean word (jeg kjøpte en bil), Korean on its own
+# (measured with tools/eval_text.py).
+LEVELS = {"en": 20}
+# 2-set keys: a three-letter word that is one Hangul syllable on them (ens = 둔, dna = 움) is
+# kept only among the most common words (level 10: tid, gud, dyr); rarer ones lose Korean words.
+CONSONANTS, VOWELS = set("rsefaqtdwczxvg"), set("koijpuhynbml")
+COMPOUND = {"hk", "ho", "hl", "nj", "np", "nl", "ml"}
+
+
+def one_syllable(w: str) -> bool:
+    if len(w) < 2 or w[0] not in CONSONANTS or w[1] not in VOWELS:
+        return False
+    rest = w[3:] if w[1:3] in COMPOUND else w[2:]
+    return len(rest) <= 1 and all(c in CONSONANTS for c in rest)
+
+
 RANKS = [(1500, 10), (4000, 20), (10000, 35), (25000, 40), (60000, 50)]
 MIN_COUNT = 10
 THREE_LETTER_RANK = 15000
@@ -42,9 +59,11 @@ for line in open(no_path, encoding="utf-8"):
         continue
     if len(w) == 3 and rank > THREE_LETTER_RANK:
         continue
+    if len(w) == 3 and one_syllable(w) and rank > RANKS[0][0]:
+        continue
     for limit, lv in RANKS:
         if rank <= limit:
-            level[w] = min(level.get(w, 99), lv)
+            level[w] = LEVELS.get(w, min(level.get(w, 99), lv))
             break
 with open(out_path, "w", encoding="utf-8") as out:
     for w, lv in sorted(level.items(), key=lambda kv: (kv[1], kv[0])):

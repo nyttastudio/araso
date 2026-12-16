@@ -319,6 +319,12 @@ public final class ServiceRuntime {
             if request.context?.masked != true {
                 reply.handled = handleKey(key, client: client, session: session, field: field, ui: &ui)
             }
+            if !reply.handled, let symbol = KeyMapper.displacedSymbol(key) {
+                // A Norsk Alt symbol the session left: the app would take Alt and the key as a
+                // shortcut (or type its own layout's character), so the symbol goes in here.
+                field.insertText(String(symbol), replacing: nil)
+                reply.handled = true
+            }
             if !reply.handled, request.claimed == true, KeyMapper.modifier(key) == nil {
                 // Kept from the app, so it can't type it: typed here, after the word, or sent again.
                 if let text = KeyMapper.typed(key, policy: session.policy) {
@@ -493,6 +499,8 @@ public final class ServiceRuntime {
         }
         if case .shortcut(let shortcut) = settings.pauseKey, let code = KeyMapper.macKeyCode(key),
            shortcut.matches(keyCode: code, modifiers: KeyMapper.modifiers(key)) { return true }
+        // A Norsk Alt symbol is typed by Araso, paused or not (the app would read a shortcut).
+        if KeyMapper.displacedSymbol(key) != nil { return true }
         let sessionKey = KeyMapper.sessionKey(key, policy: session.policy, inVimNormalMode: session.inVimNormalMode)
         // Paused, or with Araso off here, a switch key is the app's.
         if sessionKey == .cycle { return session.policy.enabled && !session.paused }

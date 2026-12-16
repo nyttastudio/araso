@@ -434,8 +434,10 @@ runtime.
   `EnglishModel.languages` picks `EnglishModel.shared`: `english` (the model as it always was) or
   `norwegianModel`, which adds `Data/norwegian_words.txt` (58k bokmål words by subtitle frequency,
   level 10–50; `tools/build_norwegian_words.py` trims the list's tail, keeps three-letter words only
-  among the first 15,000 and one- and two-letter words from a hand-picked list) to the levels, æ ø å
-  as letters and the inflections en/et/ene/te/de of a Norwegian stem. The English n-grams are
+  among the first 15,000, three-letter words that are one Hangul syllable on 2-set (ens = 둔,
+  dna = 움) only at level 10, and one- and two-letter words from a hand-picked list, en at level 20
+  so that 두 alone stays Korean) to the levels, æ ø å
+  as letters and the inflections en/et/ene of a Norwegian stem that is not English too (te/de are left to romaji). The English n-grams are
   untouched: only a listed Norwegian word, or one with æ ø å, also scores by n-grams trained on the
   Norwegian words, and the better score counts. So a stranger to both lists (nn, rt, kitte, googlede)
   decides exactly as with Norwegian off, and `NorwegianTests.unlistedWordsScoreAsEnglish` checks it.

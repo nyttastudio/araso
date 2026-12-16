@@ -87,6 +87,10 @@ public final class EnglishModel: @unchecked Sendable {
     /// The Norwegian words alone (lowercase), for what only they decide: the Norwegian n-grams
     /// and inflections.
     private let norwegianLevels: [String: Int]
+    /// The Norwegian words a guessed inflection may grow from: the Norwegian words that aren't
+    /// English ones too. kit + te and google + de are no Norwegian words (the list has the real
+    /// inflections, bilen and kjøpte, as words of their own).
+    private let norwegianStems: [String: Int]
     /// SCOWL level of apostrophized forms (`don't`, `clem's`), matched when typed with `'`.
     private let apostropheLevels: [String: Int]
     /// The levels a guessed inflection may take from its stem: the list's own, not `commonWords`
@@ -158,6 +162,7 @@ public final class EnglishModel: @unchecked Sendable {
             return levels
         }
         var levels = read(listURL, "English")
+        let englishWords = Set(levels.keys.map { $0.lowercased() } + extraWords.map { $0.lowercased() })
         let norwegianWords = norwegianURL.map { read($0, "Norwegian") }
         levels.merge(norwegianWords ?? [:], uniquingKeysWith: min)
         let listed = levels
@@ -168,7 +173,8 @@ public final class EnglishModel: @unchecked Sendable {
         }
         let spelling = spellingPath.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }?
             .split(whereSeparator: \.isNewline).map { $0.lowercased() }
-        self.init(levels: levels, spelling: spelling.map { $0 + extraWords }, stems: listed, norwegian: norwegianWords)
+        self.init(levels: levels, spelling: spelling.map { $0 + extraWords }, stems: listed, norwegian: norwegianWords,
+                  englishWords: englishWords)
     }
 
     /// For tests: these words at a middle level.
@@ -180,9 +186,10 @@ public final class EnglishModel: @unchecked Sendable {
         "it's", "let's", "that's", "what's", "who's", "where's", "there's", "here's", "how's", "he's", "she's", "one's",
     ]
 
-    /// `norwegian`: the Norwegian words (lowercase, level) that make this the Norwegian model.
+    /// `norwegian`: the Norwegian words (lowercase, level) that make this the Norwegian model;
+    /// `englishWords`: the English list, whose words are no stems of guessed Norwegian inflections.
     public init(levels raw: [String: Int], spelling: [String]? = nil, stems: [String: Int]? = nil,
-                norwegian norwegianWords: [String: Int]? = nil) {
+                norwegian norwegianWords: [String: Int]? = nil, englishWords: Set<String> = []) {
         let norwegian = norwegianWords != nil
         self.norwegian = norwegian
         let n = Self.symbols
@@ -229,6 +236,7 @@ public final class EnglishModel: @unchecked Sendable {
         if let norwegianWords {
             let norwegianNorm = normalized(norwegianWords).plain
             norwegianLevels = norwegianNorm
+            norwegianStems = norwegianNorm.filter { !englishWords.contains($0.key) }
             var grams = NGrams(n: n + LatinLayout.extraLetters.count)
             for (word, level) in norwegianNorm where level <= Self.norwegianSpellingLevel {
                 let codes = word.compactMap(Self.norwegianCode)
@@ -237,6 +245,7 @@ public final class EnglishModel: @unchecked Sendable {
             norwegianGrams = grams
         } else {
             norwegianLevels = [:]
+            norwegianStems = [:]
             norwegianGrams = nil
         }
         self.levels = norm.plain
@@ -260,7 +269,7 @@ public final class EnglishModel: @unchecked Sendable {
     }
 
     private static let extraCodes: [Character: Int] = Dictionary(uniqueKeysWithValues:
-        LatinLayout.extraLetters.enumerated().map { ($1, Self.symbols + $0) })
+        LatinLayout.extraLetters.enumerated().map { ($1, EnglishModel.symbols + $0) })
 
     /// A letter's code in the Norwegian n-grams: 1...26 for a–z (either case), then æ ø å; nil for
     /// anything else.
@@ -307,11 +316,11 @@ public final class EnglishModel: @unchecked Sendable {
         return extra ? norwegianScore : max(englishScore, norwegianScore)
     }
 
-    /// A word of the Norwegian list, or a Norwegian inflection of one (bilen, kjøpte).
+    /// A word of the Norwegian list, or a Norwegian inflection of one (bilen).
     private func isNorwegianWord(_ lower: String) -> Bool {
         if norwegianLevels[lower] != nil { return true }
         for suffix in Self.norwegianSuffixes where lower.count > suffix.count + 2 && lower.hasSuffix(suffix) {
-            if norwegianLevels[String(lower.dropLast(suffix.count))] != nil { return true }
+            if norwegianStems[String(lower.dropLast(suffix.count))] != nil { return true }
         }
         return false
     }
@@ -357,11 +366,11 @@ public final class EnglishModel: @unchecked Sendable {
         for suffix in ["ies", "ied", "ier", "iest", "iers"] where w.count > suffix.count + 1 && w.hasSuffix(suffix) {
             consider(String(w.dropLast(suffix.count)) + "y")
         }
-        // Norwegian inflections of a Norwegian stem: bilen, huset, bilene (en, et, ene), kjøpte,
-        // levde (te, de). Only of the Norwegian words: an English stem + te isn't a word.
+        // Norwegian inflections of a Norwegian stem: bilen, huset, bilene (en, et, ene). Only of a
+        // Norwegian word that isn't English too (`norwegianStems`).
         if norwegian {
             for suffix in Self.norwegianSuffixes where w.count > suffix.count + 2 && w.hasSuffix(suffix) {
-                if let l = norwegianLevels[String(w.dropLast(suffix.count))], l < Self.knownLevel { matched = true }
+                if let l = norwegianStems[String(w.dropLast(suffix.count))], l < Self.knownLevel { matched = true }
             }
         }
         // Unlisted guessed inflections (travelling, maths, thans) stay known English, but at the
@@ -385,8 +394,10 @@ public final class EnglishModel: @unchecked Sendable {
         level(token).map { $0 <= Self.commonLevel } ?? false
     }
 
-    /// bilen, huset, bilene (en, et, ene; er is English's too), kjøpte, levde (te, de).
-    static let norwegianSuffixes = ["en", "et", "ene", "te", "de"]
+    /// bilen, huset, bilene (en, et, ene; er is English's too). Not the past tense's te and de:
+    /// they are romaji's て and で (kake + te is かけて, not a Norwegian word), and the past forms
+    /// people use (kjøpte, levde) are in the list as words of their own.
+    static let norwegianSuffixes = ["en", "et", "ene"]
 
     static let shortWords: Set<String> = Set("""
     a i ad ah am an as at aw ax be by do eh go ha he hi hm if in is it lo ma me mo my no of oh ok on or ow ox pa

@@ -133,7 +133,7 @@ import Testing
             #expect(HangulComposer.compose(keys: "kjøpe") == nil)
             #expect(Language.korean.next(for: "blå") == .english)
             #expect(norwegian.english.isKnownWord("kjøpe"))
-            #expect(norwegian.english.isKnownWord("kjøpte")) // kjøp + te through the Norwegian stem
+            #expect(norwegian.english.isKnownWord("kjøpte")) // a word of the list
             #expect(norwegian.english.isKnownWord("bilen"))  // bil + en
             #expect(norwegian.english.averageLogProbability("kjøpe") > -3)
             #expect(norwegian.english.averageLogProbability("blåbær") > norwegian.english.averageLogProbability("xqzkv"))

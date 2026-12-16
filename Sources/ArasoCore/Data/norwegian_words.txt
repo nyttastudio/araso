@@ -228,7 +228,6 @@ elske	10
 elsker	10
 elsket	10
 elskling	10
-en	10
 enda	10
 ende	10
 endelig	10
@@ -1508,7 +1507,6 @@ amerikanerne	20
 amerikansk	20
 ammunisjon	20
 amy	20
-and	20
 andel	20
 andres	20
 andrew	20
@@ -1773,7 +1771,6 @@ chicago	20
 chloe	20
 christian	20
 chuck	20
-cia	20
 clark	20
 clay	20
 cole	20
@@ -1825,9 +1822,7 @@ direktør	20
 direktøren	20
 diskutere	20
 djevelen	20
-dna	20
 dobbelt	20
-doc	20
 doktoren	20
 dom	20
 dommeren	20
@@ -1910,6 +1905,7 @@ elva	20
 elven	20
 emily	20
 emma	20
+en	20
 enden	20
 endrer	20
 endte	20
@@ -1925,7 +1921,6 @@ enklere	20
 enorm	20
 enorme	20
 enormt	20
-ens	20
 ensom	20
 erfaring	20
 eric	20
@@ -2097,7 +2092,6 @@ forventer	20
 forventet	20
 forvirret	20
 forårsaket	20
-fot	20
 fotball	20
 foten	20
 framme	20
@@ -2233,7 +2227,6 @@ grønt	20
 gudene	20
 gudskjelov	20
 gullet	20
-gus	20
 guvernør	20
 guvernøren	20
 gårde	20
@@ -3189,7 +3182,6 @@ rike	20
 riktige	20
 rimelig	20
 ringen	20
-rir	20
 risikere	20
 risikerer	20
 risiko	20
@@ -3199,7 +3191,6 @@ river	20
 robin	20
 rock	20
 rocky	20
-roe	20
 roger	20
 rollen	20
 roma	20
@@ -3212,7 +3203,6 @@ ropte	20
 rosa	20
 rose	20
 ross	20
-rot	20
 rotet	20
 roy	20
 rumpa	20
@@ -3540,7 +3530,6 @@ suksess	20
 sultne	20
 super	20
 supert	20
-sur	20
 susan	20
 svak	20
 svake	20
@@ -3566,7 +3555,6 @@ synder	20
 syng	20
 synger	20
 system	20
-syv	20
 sår	20
 såre	20
 søk	20
@@ -3663,7 +3651,6 @@ tingen	20
 tips	20
 tirsdag	20
 tisse	20
-tja	20
 tjenester	20
 tjent	20
 tjente	20
@@ -3671,7 +3658,6 @@ tjue	20
 toalettet	20
 toby	20
 todd	20
-tog	20
 tolv	20
 tomme	20
 tomt	20
@@ -3740,7 +3726,6 @@ tysk	20
 tyske	20
 tyskerne	20
 tyskland	20
-tyv	20
 tåler	20
 tålmodig	20
 tåpelig	20
@@ -3842,7 +3827,6 @@ vesken	20
 vest	20
 vesten	20
 vettet	20
-via	20
 victor	20
 video	20
 videoen	20
@@ -3900,7 +3884,6 @@ white	20
 william	20
 williams	20
 wilson	20
-wow	20
 yeah	20
 yngre	20
 you	20
@@ -3930,7 +3913,6 @@ you	20
 øyeblikkelig	20
 øyet	20
 abbie	35
-abe	35
 abel	35
 abigail	35
 abort	35
@@ -3956,14 +3938,11 @@ agentene	35
 aggressiv	35
 agn	35
 agnes	35
-aha	35
 ahmad	35
 ahmed	35
 aidri	35
 aids	35
 aiie	35
-air	35
-ait	35
 aksent	35
 aksenten	35
 aksepterer	35
@@ -3971,7 +3950,6 @@ akseptert	35
 aksjene	35
 aksjer	35
 aksjon	35
-akt	35
 aktiv	35
 aktive	35
 aktiver	35
@@ -4031,7 +4009,6 @@ amir	35
 ammunisjonen	35
 amok	35
 amsterdam	35
-ana	35
 analyse	35
 analysere	35
 anbefale	35
@@ -4095,7 +4072,6 @@ antonio	35
 antonius	35
 antrekk	35
 antyder	35
-ape	35
 apen	35
 aper	35
 apokalypsen	35
@@ -4232,7 +4208,6 @@ avviser	35
 avvist	35
 avviste	35
 axel	35
-aye	35
 babe	35
 babler	35
 babord	35
@@ -4795,7 +4770,6 @@ costa	35
 cotton	35
 courtney	35
 cowboy	35
-cox	35
 crack	35
 craig	35
 crane	35
@@ -4912,7 +4886,6 @@ diamanter	35
 diana	35
 diaz	35
 diego	35
-dig	35
 diger	35
 digger	35
 digre	35
@@ -4937,7 +4910,6 @@ djevelens	35
 dobbel	35
 doble	35
 dodge	35
-dog	35
 dokumentene	35
 dokumenter	35
 dokumentet	35
@@ -4997,7 +4969,6 @@ drukne	35
 drukner	35
 dråpe	35
 dude	35
-due	35
 duften	35
 duger	35
 duke	35
@@ -5072,9 +5043,7 @@ egnet	35
 ego	35
 egoistiske	35
 egypt	35
-eid	35
 eide	35
-eie	35
 eiendeler	35
 eiendommer	35
 eierne	35
@@ -5082,7 +5051,6 @@ eiier	35
 einar	35
 einstein	35
 ekorn	35
-eks	35
 eksakt	35
 eksellense	35
 eksemplar	35
@@ -5131,7 +5099,6 @@ elsa	35
 elsk	35
 elskere	35
 elskerinne	35
-elv	35
 elvis	35
 emil	35
 emilie	35
@@ -5558,7 +5525,6 @@ fots	35
 fotspor	35
 four	35
 fowler	35
-fox	35
 foyle	35
 frakken	35
 frakte	35
@@ -5727,7 +5693,6 @@ gest	35
 gevær	35
 ghost	35
 gibson	35
-gid	35
 gideon	35
 giften	35
 giftig	35
@@ -5738,13 +5703,11 @@ gilbert	35
 gin	35
 ginger	35
 girl	35
-gis	35
 gislene	35
 gisler	35
 gissel	35
 gitar	35
 gitaren	35
-giv	35
 gjelden	35
 gjemmested	35
 gjengjelde	35
@@ -5798,7 +5761,6 @@ golf	35
 good	35
 google	35
 gotham	35
-gps	35
 gracie	35
 grady	35
 graham	35
@@ -8105,7 +8067,6 @@ rimer	35
 rio	35
 rip	35
 ripper	35
-ris	35
 risikabelt	35
 risikerte	35
 risikoen	35
@@ -8114,7 +8075,6 @@ riste	35
 rister	35
 ristet	35
 ritualet	35
-riv	35
 road	35
 rob	35
 robbie	35
@@ -8124,7 +8084,6 @@ robinson	35
 robot	35
 roboten	35
 roboter	35
-rod	35
 rodney	35
 roen	35
 roer	35
@@ -8154,10 +8113,8 @@ ronald	35
 ronny	35
 roosevelt	35
 rop	35
-ror	35
 roret	35
 rory	35
-ros	35
 rosalee	35
 rosen	35
 roser	35
@@ -8378,7 +8335,6 @@ shit	35
 shorty	35
 shrek	35
 sibley	35
-sid	35
 sida	35
 sidene	35
 sidney	35
@@ -8623,7 +8579,6 @@ smilte	35
 sminke	35
 sminken	35
 smittet	35
-sms	35
 smuget	35
 smugle	35
 smugler	35
@@ -8906,8 +8861,6 @@ støvet	35
 støvlene	35
 støvler	35
 støy	35
-sue	35
-sug	35
 sugar	35
 sugd	35
 sugde	35
@@ -8965,7 +8918,6 @@ svær	35
 svære	35
 svømmer	35
 svømte	35
-syd	35
 sydd	35
 sydney	35
 sykdommer	35
@@ -9139,7 +9091,6 @@ tidevannet	35
 tidlige	35
 tidsnok	35
 tidsspørsmål	35
-tie	35
 tiende	35
 tier	35
 tiffany	35
@@ -9224,7 +9175,6 @@ tonen	35
 toni	35
 tonn	35
 top	35
-tor	35
 torben	35
 torden	35
 torget	35
@@ -9647,10 +9597,8 @@ vesle	35
 vestover	35
 vett	35
 vettskremt	35
-vic	35
 victoria	35
 vidunderlige	35
-vie	35
 viet	35
 vietnam	35
 viiie	35
@@ -9687,7 +9635,6 @@ visepresidenten	35
 vises	35
 visjon	35
 visstnok	35
-vit	35
 viten	35
 vitenskap	35
 vitenskapelig	35
@@ -9807,7 +9754,6 @@ zach	35
 zack	35
 zeke	35
 zero	35
-zoe	35
 zombie	35
 zombier	35
 åja	35
@@ -10015,7 +9961,6 @@ alexandra	40
 alexandre	40
 alexandria	40
 alexis	40
-alf	40
 alfabetet	40
 alfabetisk	40
 alfaen	40
@@ -10065,7 +10010,6 @@ altjeg	40
 altmann	40
 alton	40
 aluminium	40
-alv	40
 alvarez	40
 alvene	40
 alver	40
@@ -10113,7 +10057,6 @@ andpusten	40
 andrej	40
 andreplass	40
 andri	40
-ane	40
 anerkjenne	40
 anerkjennelse	40
 anerkjenner	40
@@ -12349,11 +12292,9 @@ dobbs	40
 dobler	40
 doblet	40
 doctor	40
-dod	40
 dodd	40
 dode	40
 dodgers	40
-doe	40
 doen	40
 dogs	40
 doiiar	40
@@ -12580,7 +12521,6 @@ dwyer	40
 dyad	40
 dybde	40
 dybden	40
-dyd	40
 dyden	40
 dyder	40
 dykk	40
@@ -12788,7 +12728,6 @@ elementer	40
 elendigheten	40
 eleven	40
 elfenben	40
-elg	40
 elgen	40
 eliminerer	40
 eliminert	40
@@ -12845,7 +12784,6 @@ emosjonell	40
 emosjonelle	40
 emosjonelt	40
 empati	40
-end	40
 endel	40
 endeløs	40
 endeløse	40
@@ -14342,7 +14280,6 @@ gnir	40
 gnist	40
 gnisten	40
 gnister	40
-goa	40
 godbit	40
 goddag	40
 goder	40
@@ -14387,7 +14324,6 @@ gorilla	40
 gorillaen	40
 gorillaer	40
 gorman	40
-got	40
 gould	40
 gracias	40
 graden	40
@@ -20562,7 +20498,6 @@ roxy	40
 royalle	40
 royce	40
 royle	40
-roz	40
 ruben	40
 rubin	40
 rudi	40
@@ -20594,7 +20529,6 @@ runket	40
 runkle	40
 rupert	40
 rupi	40
-rus	40
 rusa	40
 ruse	40
 rusen	40
@@ -21028,7 +20962,6 @@ sharp	40
 shaun	40
 shauna	40
 shaws	40
-she	40
 shea	40
 shell	40
 shelley	40
@@ -21160,7 +21093,6 @@ sitron	40
 sitroner	40
 sitting	40
 siutt	40
-siv	40
 sivilisasjonens	40
 sivilisasjoner	40
 siviliserte	40
@@ -21489,7 +21421,6 @@ skåner	40
 skånet	40
 skøyt	40
 skøyter	40
-sla	40
 slagene	40
 slagmark	40
 slagord	40
@@ -21784,7 +21715,6 @@ sovjet	40
 sovjeterne	40
 sovjetisk	40
 sovjetiske	40
-spa	40
 spaden	40
 spader	40
 spagetti	40
@@ -22474,7 +22404,6 @@ synspunkter	40
 synsvinkel	40
 syntetisk	40
 syntetiske	40
-syr	40
 syren	40
 syria	40
 systematisk	40
@@ -23188,7 +23117,6 @@ turnering	40
 turte	40
 turtelduer	40
 tusk	40
-tut	40
 tute	40
 tuter	40
 tuttle	40
@@ -24253,7 +24181,6 @@ whitehall	40
 whitfield	40
 whitman	40
 whitney	40
-who	40
 whoo	40
 wichita	40
 wick	40
