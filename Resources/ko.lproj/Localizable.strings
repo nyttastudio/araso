@@ -168,6 +168,8 @@
 "This key pauses. Choose another pause key first." = "일시정지 키로 쓰는 중입니다. 일시정지 키를 먼저 바꾸세요.";
 "Add ⌘, ⌃ or ⌥: without one the key types. F-keys can go alone." = "⌘, ⌃, ⌥ 중 하나를 함께 누르세요. 없으면 글자가 입력됩니다. F 키는 혼자 써도 됩니다.";
 "%@ types hiragana or katakana." = "%@는 히라가나·가타카나 키입니다.";
+"%@ switches languages, so it doesn't type hiragana or katakana." = "%@는 언어 바꾸기 키라서 히라가나·가타카나로 바꾸지 않습니다.";
+"⌃J and F6 type hiragana, ⌃K and F7 katakana: use the other one." = "히라가나는 ⌃J·F6, 가타카나는 ⌃K·F7 중 남은 키를 쓰세요.";
 "%@ switches a word's language. Turn that off first." = "%@는 언어 바꾸기 키입니다. 그쪽을 먼저 끄세요.";
 "One app uses its own keys." = "앱 1개는 따로 정한 키를 씁니다.";
 "Other keys" = "다른 키";

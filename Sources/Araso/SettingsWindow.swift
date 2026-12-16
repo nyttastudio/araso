@@ -736,7 +736,8 @@ private struct KeysPane: View {
                     KeycapToggles(selection: model.defaultPolicy.switchKeys, taken: model.settings.pauseKey.switchKey) { key, on in
                         model.setDefault { if on { $0.switchKeys.insert(key) } else { $0.switchKeys.remove(key) } }
                     }
-                    RecordedSwitchKeys(selection: model.defaultPolicy.switchKeys, pauseKey: model.settings.pauseKey) { key, on in
+                    RecordedSwitchKeys(selection: model.defaultPolicy.switchKeys, pauseKey: model.settings.pauseKey,
+                                       japanese: model.japaneseUsed) { key, on in
                         model.setDefault { if on { $0.switchKeys.insert(key) } else { $0.switchKeys.remove(key) } }
                     }
                     SwitchKeysStatus(keys: model.defaultPolicy.switchKeys)
@@ -1041,7 +1042,7 @@ private struct AppRowView: View {
                         }
                         .help(L("Off: words here are Korean or English only, as with Japanese off. On: Japanese here even when it is off under Languages."))
                         Field(title: L("Switch keys"), inherited: row.entry.switchKeys == nil && row.entry.applied(to: defaultPolicy).switchKeys == defaultPolicy.switchKeys) {
-                            SwitchKeysMenu(own: row.entry.switchKeys, pauseKey: model.settings.pauseKey,
+                            SwitchKeysMenu(own: row.entry.switchKeys, pauseKey: model.settings.pauseKey, japanese: model.japaneseUsed,
                                            effective: row.entry.applied(to: defaultPolicy).switchKeys,
                                            inherited: defaultPolicy.switchKeys) { value in
                                 model.setEntry(for: row.id) { entry in
@@ -1137,6 +1138,7 @@ private struct FieldMenu<Value>: View {
 private struct SwitchKeysMenu: View {
     let own: Set<SwitchKey>?
     let pauseKey: PauseKey
+    let japanese: Bool
     let effective: Set<SwitchKey>
     let inherited: Set<SwitchKey>
     let set: (Set<SwitchKey>?) -> Void
@@ -1157,7 +1159,12 @@ private struct SwitchKeysMenu: View {
             } else {
                 menu
             }
-            if let problem = recorder.problem { RecorderProblem(text: problem) } else if let own { SystemShortcutNote(keys: own) }
+            if let problem = recorder.problem {
+                RecorderProblem(text: problem)
+            } else if let own {
+                SystemShortcutNote(keys: own)
+                KanaKeyNote(keys: own, japanese: japanese)
+            }
         }
         .onDisappear { recorder.stop() }
     }
@@ -1175,7 +1182,7 @@ private struct SwitchKeysMenu: View {
             }
             Divider()
             Button(L("Choose Your Own…")) {
-                recorder.startSwitchKey(pauseKey: pauseKey) { change($0, on: true) }
+                recorder.startSwitchKey(pauseKey: pauseKey, japanese: japanese) { change($0, on: true) }
             }
         } label: {
             // A menu's label shows only text.

@@ -353,8 +353,9 @@ is none with Reduce motion on in System Settings.
   the word changes. With nothing to change, Esc goes to the app.
 - **⇧Esc**: with nothing to change, it does nothing and never reaches the app.
 - **Your own**: a shortcut with ⌘, ⌃ or ⌥, ⇧Space, a function key alone, or right ⌘ or ⌃ tapped alone. The
-  pause key and the kana keys (⌃J, ⌃K, F6, F7) can't be chosen, and you are told when macOS uses the
-  shortcut itself. With several input sources macOS takes ⌃Space first: turn that off in System Settings →
+  pause key can't be chosen, and the kana keys (⌃J, ⌃K, F6, F7) only while Japanese is on nowhere. Turn
+  Japanese on after that and the key still switches languages: use the other one for kana (F7 if you
+  chose ⌃K). You are told when macOS uses the shortcut itself. With several input sources macOS takes ⌃Space first: turn that off in System Settings →
   Keyboard → Keyboard Shortcuts → Input Sources. A shortcut acts as it goes down, so it can't be held for
   [typo guesses](#typo-guesses), and one the app also has in its menus may reach the app first. ⌘ puts the
   word in as it goes down, so a key with ⌘ can't switch in a terminal, where a word can't be changed once

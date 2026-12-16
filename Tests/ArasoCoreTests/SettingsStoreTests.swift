@@ -66,6 +66,7 @@ import Testing
         #expect(problem(35, []) == .types)
         #expect(problem(35, [.shift]) == .types)
         #expect(problem(97, []) == .arasos) // F6
+        #expect(problem(97, [.shift]) == .arasos) // ⇧F6
         #expect(problem(40, [.control]) == .arasos) // ⌃K
         #expect(problem(49, [.option]) == nil)
         #expect(problem(49, [.option], switchKeys: [.optionSpace]) == .switchKey)
@@ -77,8 +78,9 @@ import Testing
 
     /// What can switch languages: ⇧Space too, but not what types or already pauses.
     @Test func switchShortcutProblems() {
-        func problem(_ keyCode: UInt16, _ modifiers: KeyModifiers, pauseKey: PauseKey = .standard) -> PauseKey.Shortcut.Problem? {
-            PauseKey.Shortcut(keyCode: keyCode, modifiers: modifiers, key: "").switchProblem(pauseKey: pauseKey)
+        func problem(_ keyCode: UInt16, _ modifiers: KeyModifiers, pauseKey: PauseKey = .standard,
+                     japanese: Bool = true) -> PauseKey.Shortcut.Problem? {
+            PauseKey.Shortcut(keyCode: keyCode, modifiers: modifiers, key: "").switchProblem(pauseKey: pauseKey, japanese: japanese)
         }
         #expect(problem(49, [.control]) == nil) // ⌃Space
         #expect(problem(49, [.shift]) == nil) // ⇧Space
@@ -86,7 +88,15 @@ import Testing
         #expect(problem(96, []) == nil) // F5
         #expect(problem(49, []) == .types)
         #expect(problem(0, [.shift]) == .types)
-        #expect(problem(97, []) == .arasos) // F6
+        // The kana keys, taken only while Japanese is used: ⌃J, ⌃K, F6, F7, ⇧F7.
+        for (keyCode, modifiers) in [(38, .control), (40, .control), (97, []), (98, []), (98, .shift)] as [(UInt16, KeyModifiers)] {
+            #expect(problem(keyCode, modifiers) == .arasos)
+            #expect(problem(keyCode, modifiers, japanese: false) == nil)
+            #expect(problem(keyCode, modifiers, pauseKey: .shortcut(.init(keyCode: keyCode, modifiers: modifiers, key: "")),
+                            japanese: false) == .pauseKey)
+        }
+        #expect(problem(40, [], japanese: false) == .types)
+        #expect(problem(40, [.control, .option]) == nil)
         #expect(problem(96, [], pauseKey: .shortcut(.init(keyCode: 96, modifiers: [], key: "F5"))) == .pauseKey)
         #expect(SwitchKey(.init(keyCode: 49, modifiers: .option, key: "Space")) == .optionSpace)
         #expect(SwitchKey(.init(keyCode: 53, modifiers: .shift, key: "⎋")) == .shiftEscape)

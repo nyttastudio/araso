@@ -34,13 +34,19 @@ double Strict() { return g.model["strictThreshold"].asNumber(0.97); }
 
 // MARK: - Languages
 
+/// Japanese on in the settings, or in an app of its own.
+static bool JapaneseUsed() {
+    if (g.model["settings"]["japanese"].asBool()) return true;
+    for (const Json &item : g.model["apps"].items()) if (item["entry"]["japanese"].asBool(false)) return true;
+    return false;
+}
+
 void BuildLanguages() {
     const Json &settings = g.model["settings"];
     const Json &policy = g.model["defaultPolicy"];
     bool japanese = settings["japanese"].asBool();
     // Its options apply wherever Japanese is on: in the settings, or in an app of its own.
-    bool japaneseUsed = japanese;
-    for (const Json &item : g.model["apps"].items()) japaneseUsed = japaneseUsed || item["entry"]["japanese"].asBool(false);
+    bool japaneseUsed = JapaneseUsed();
 
     Check(L("Convert words"), policy["enabled"].asBool(true), true, [](bool on) {
         ChangeDefault([on](Json &p) { p.set("enabled", on); });
@@ -155,6 +161,14 @@ static void RecordedKeys(const Json &keys, const Json &inherited, const std::fun
     for (const Json &key : all.items()) {
         if (!key.isObject()) continue;
         Check(ShortcutName(key), HasKey(keys, key), true, [set, key](bool on) { set(key, on); }, indent);
+    }
+    // Recorded with Japanese off, which was turned on since: F6 and F7 type kana with it.
+    if (!JapaneseUsed()) return;
+    for (const Json &key : keys.items()) {
+        const Json &modifiers = key["modifiers"];
+        if (!key.isObject() || modifiers.size() > 1 || (modifiers.size() == 1 && modifiers[0].asString() != "shift")) continue;
+        int code = key["keyCode"].asInt();
+        if (code == 97 || code == 98) Note(L("%@ switches languages, so it doesn't type hiragana or katakana.", {ShortcutName(key)}), indent);
     }
 }
 

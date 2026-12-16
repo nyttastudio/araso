@@ -84,20 +84,25 @@ public enum PauseKey: Equatable, Sendable {
         }
 
         /// Why it can't switch languages, or nil when it can. ⇧Space can, as in other Korean input
-        /// methods, and so can the named ⇧Esc.
-        public func switchProblem(pauseKey: PauseKey) -> Problem? {
+        /// methods, and so can the named ⇧Esc. The kana keys can while `japanese` is used nowhere:
+        /// they are the app's there.
+        public func switchProblem(pauseKey: PauseKey, japanese: Bool) -> Problem? {
             if pauseKey == .shortcut(self) { return .pauseKey }
             if modifiers == .shift, [Self.space, Self.escape].contains(keyCode) { return nil }
-            return keyProblem
+            return typesKana && !japanese ? nil : keyProblem
+        }
+
+        /// Whether it is one of the keys that turn Japanese into hiragana or katakana: ⌃J, ⌃K, F6, F7
+        /// (with Shift too).
+        public var typesKana: Bool {
+            modifiers.isDisjoint(with: [.command, .control, .option]) ? [Self.f6, Self.f7].contains(keyCode)
+                : modifiers == .control && [Self.j, Self.k].contains(keyCode)
         }
 
         /// Why it can be neither.
         private var keyProblem: Problem? {
-            if modifiers.isDisjoint(with: [.command, .control, .option]) {
-                if !Self.functionKeys.contains(keyCode) { return .types }
-                if [Self.f6, Self.f7].contains(keyCode) { return .arasos }
-            }
-            if modifiers == .control, [Self.j, Self.k].contains(keyCode) { return .arasos }
+            if typesKana { return .arasos }
+            if modifiers.isDisjoint(with: [.command, .control, .option]), !Self.functionKeys.contains(keyCode) { return .types }
             return nil
         }
 

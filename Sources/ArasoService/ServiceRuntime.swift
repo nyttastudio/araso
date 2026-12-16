@@ -243,8 +243,10 @@ public final class ServiceRuntime {
             response.shortcut = shortcut
             response.shortcutName = KeyMapper.shortcutName(shortcut, on: platform)
             response.switchKey = SwitchKey(shortcut)
-            let problem = request.switching == true ? shortcut.switchProblem(pauseKey: Settings.load().pauseKey)
-                : shortcut.problem(switchKeys: AppPolicies.load().defaultPolicy.switchKeys)
+            let policies = AppPolicies.load(), settings = Settings.load()
+            let problem = request.switching == true
+                ? shortcut.switchProblem(pauseKey: settings.pauseKey, japanese: policies.japaneseUsed(default: settings.japanese))
+                : shortcut.problem(switchKeys: policies.defaultPolicy.switchKeys)
             switch problem {
             case .types?: response.problem = "types"
             case .arasos?: response.problem = "arasos"

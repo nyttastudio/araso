@@ -855,6 +855,28 @@ final class Harness {
         #expect(h.runtime.handle(request).problem == "pauseKey")
     }
 
+    /// F6 and F7 can switch languages until Japanese is used, in the settings or in an app.
+    @Test func recordingAKanaKeyAsASwitchKey() throws {
+        var request = ServiceRequest(op: .shortcut)
+        request.switching = true
+        request.key = WindowsKey(vk: 0x75, scan: 0x40)
+        let off = try Harness(settings: #"{ "japanese": false }"#)
+        #expect(off.runtime.handle(request).problem == nil)
+        let on = try Harness(settings: #"{ "japanese": true }"#)
+        #expect(on.runtime.handle(request).problem == "arasos")
+        let inAnApp = try Harness(settings: #"{ "japanese": false }"#, apps: #"{ "line.exe": { "japanese": true } }"#)
+        #expect(inAnApp.runtime.handle(request).problem == "arasos")
+    }
+
+    /// A recorded F6 switches the word, with Japanese turned on since too.
+    @Test(arguments: [false, true]) func aRecordedKanaKeySwitches(japanese: Bool) throws {
+        let h = try Harness(settings: #"{ "japanese": \#(japanese) }"#,
+                            apps: #"{"*": {"switchKeys": [{"keyCode": 97, "modifiers": [], "key": "F6"}]}}"#)
+        h.type("dkssud")
+        #expect(h.press(WindowsKey(vk: 0x75, scan: 0x40)))
+        #expect(h.document.text == "dkssud")
+    }
+
     /// A recorded shortcut switches the word, kept from the app, and the settings model lists it.
     @Test func aRecordedShortcutSwitches() throws {
         let h = try Harness(apps: #"{"*": {"switchKeys": [{"keyCode": 49, "modifiers": ["command"], "key": "Space"}, "rightCommand"]}}"#)

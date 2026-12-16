@@ -78,11 +78,11 @@ import SwiftUI
         return event.charactersIgnoringModifiers?.uppercased() ?? "#\(event.keyCode)"
     }
 
-    /// Records a switch key: anything the pause key isn't.
-    func startSwitchKey(pauseKey: PauseKey, done: @escaping (SwitchKey) -> Void) {
+    /// Records a switch key: anything the pause key isn't, nor a kana key while Japanese is used.
+    func startSwitchKey(pauseKey: PauseKey, japanese: Bool, done: @escaping (SwitchKey) -> Void) {
         let pauses = L("This key pauses. Choose another pause key first.")
         start(tap: { pauseKey == .tap($0) ? pauses : nil }, check: { shortcut in
-            switch shortcut.switchProblem(pauseKey: pauseKey) {
+            switch shortcut.switchProblem(pauseKey: pauseKey, japanese: japanese) {
             case .types?: return L("Add ⌘, ⌃ or ⌥: without one the key types. F-keys can go alone.")
             case .arasos?: return L("%@ types hiragana or katakana.", shortcut.display)
             case .pauseKey?, .switchKey?: return pauses
@@ -131,6 +131,28 @@ struct SystemShortcutNote: View {
     }
 }
 
+/// Says which of the recorded switch keys would turn Japanese into kana: recorded with Japanese off,
+/// which was turned on since.
+struct KanaKeyNote: View {
+    let keys: Set<SwitchKey>
+    let japanese: Bool
+
+    private var shared: [String] {
+        SwitchKey.list(keys).compactMap {
+            guard japanese, case .shortcut(let shortcut) = $0, shortcut.typesKana else { return nil }
+            return shortcut.display
+        }
+    }
+
+    var body: some View {
+        let shared = shared
+        if !shared.isEmpty {
+            RecorderProblem(text: L("%@ switches languages, so it doesn't type hiragana or katakana.", shared.joined(separator: ", "))
+                            + " " + L("⌃J and F6 type hiragana, ⌃K and F7 katakana: use the other one."))
+        }
+    }
+}
+
 /// Where a shortcut is being typed: a field with the focus ring, as macOS's own recorders.
 struct RecorderField: View {
     static let width: CGFloat = 150
@@ -175,6 +197,8 @@ struct RecorderProblem: View {
 struct RecordedSwitchKeys: View {
     let selection: Set<SwitchKey>
     let pauseKey: PauseKey
+    /// Japanese is used somewhere (`SettingsModel.japaneseUsed`).
+    let japanese: Bool
     let set: (SwitchKey, Bool) -> Void
     @StateObject private var recorder = ShortcutRecorder()
 
@@ -197,12 +221,17 @@ struct RecordedSwitchKeys: View {
                     RecorderField(problem: recorder.problem != nil) { recorder.stop() }
                 } else {
                     Button(L("Choose Your Own…")) {
-                        recorder.startSwitchKey(pauseKey: pauseKey) { set($0, true) }
+                        recorder.startSwitchKey(pauseKey: pauseKey, japanese: japanese) { set($0, true) }
                     }
                     .help(L("A shortcut, an F-key, or the right ⌘ or ⌃ tapped alone."))
                 }
             }
-            if let problem = recorder.problem { RecorderProblem(text: problem) } else { SystemShortcutNote(keys: selection) }
+            if let problem = recorder.problem {
+                RecorderProblem(text: problem)
+            } else {
+                SystemShortcutNote(keys: selection)
+                KanaKeyNote(keys: selection, japanese: japanese)
+            }
         }
         .onDisappear { recorder.stop() }
     }

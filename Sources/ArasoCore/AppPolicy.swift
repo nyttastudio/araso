@@ -84,7 +84,7 @@ extension SwitchKey: Codable {
         } else {
             self.init(try container.decode(PauseKey.Shortcut.self))
             // Written by hand, a key that types would never type again.
-            if case .shortcut(let shortcut) = self, shortcut.switchProblem(pauseKey: .off) == .types {
+            if case .shortcut(let shortcut) = self, shortcut.switchProblem(pauseKey: .off, japanese: false) == .types {
                 throw DecodingError.dataCorruptedError(in: container, debugDescription: "\(shortcut.display) types")
             }
         }
