@@ -79,6 +79,7 @@ scripts/install.sh                           # 릴리스 빌드, 자체 점검, 
 - **서명:** 키체인에 Apple Development 인증서가 있으면(무료 Apple 계정으로도 Xcode에서 만들 수 있음)
   재설치 뒤 Araso가 저절로 다시 실행됩니다. 인증서 없이 ad hoc으로 서명하면 재설치할 때마다
   **시스템 설정 → 키보드 → 입력 소스 → 편집…**에서 Araso를 지웠다가(−) 다시 추가(+)해야 합니다.
+- `install.sh`는 설정 창을 여는 **Araso 설정**(`Sources/ArasoSettings`)도 `~/Applications`에 넣습니다.
 - 공식 pkg로 설치한 사본(`/Library/Input Methods`)과 섞어 쓰지 마세요. pkg 사본을 먼저 제거한 뒤에
   `install.sh`를 쓰세요.
 - `log` 대신 `/usr/bin/log`를 쓰세요. zsh의 내장 `log`가 가려서 아무것도 출력하지 않습니다.

@@ -14,6 +14,16 @@ enum ArasoSource {
         return Unmanaged<CFString>.fromOpaque(raw).takeUnretainedValue() as String
     }
 
+    /// Added under System Settings → Keyboard → Input Sources: only the user can do that.
+    static var isAdded: Bool {
+        let filter = [kTISPropertyInputSourceID as String: id] as CFDictionary
+        return !((TISCreateInputSourceList(filter, false)?.takeRetainedValue() as? [TISInputSource]) ?? []).isEmpty
+    }
+
+    static func openKeyboardSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension") { NSWorkspace.shared.open(url) }
+    }
+
     static func select() {
         let filter = [kTISPropertyInputSourceID as String: id] as CFDictionary
         guard let list = TISCreateInputSourceList(filter, false)?.takeRetainedValue() as? [TISInputSource],

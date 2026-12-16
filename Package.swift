@@ -27,6 +27,9 @@ var targets: [Target] = [
 #if os(macOS)
 products.append(.executable(name: "Araso", targets: ["Araso"]))
 targets.append(.executableTarget(name: "Araso", dependencies: ["ArasoCore"]))
+// "Araso Settings.app", which opens the input method's settings window from an Applications folder.
+products.append(.executable(name: "ArasoSettings", targets: ["ArasoSettings"]))
+targets.append(.executableTarget(name: "ArasoSettings"))
 #endif
 
 let package = Package(

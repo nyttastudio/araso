@@ -15,6 +15,7 @@ archs=(${=ARASO_ARCHS:-})
 flags=()
 for arch in $archs; do flags+=(--arch $arch); done
 swift build -c release --product Araso $flags
+swift build -c release --product ArasoSettings $flags
 bin=$(swift build -c release --product Araso $flags --show-bin-path)
 app=build/Araso.app
 rm -rf "$app"
@@ -29,6 +30,28 @@ dictionary=.build/checkouts/AzooKeyKanaKanjiConverter/Sources/KanaKanjiConverter
 [[ -d "$dictionary" ]] || { echo "missing $dictionary (swift package resolve)"; exit 1; }
 cp -R "$dictionary" "$app/Contents/Resources/Dictionary"
 swift scripts/make-icon.swift "$app/Contents/Resources/Araso.tiff"
+
+# Araso Settings.app opens the settings window from an Applications folder (Sources/ArasoSettings).
+# It travels inside the input method, so the zip and the package carry one signed and notarized
+# app, and each install path copies it out: the pkg into /Applications, the others ~/Applications.
+settings="$app/Contents/Helpers/Araso Settings.app"
+mkdir -p "$settings/Contents/MacOS" "$settings/Contents/Resources"
+cp "$bin/ArasoSettings" "$settings/Contents/MacOS/ArasoSettings"
+cp Resources/Settings/Info.plist "$settings/Contents/Info.plist"
+for key in CFBundleShortVersionString CFBundleVersion LSMinimumSystemVersion; do
+  plutil -insert $key -string "$(plutil -extract $key raw Resources/Info.plist)" "$settings/Contents/Info.plist"
+done
+cp -R Resources/Settings/*.lproj "$settings/Contents/Resources/"
+iconset=build/AppIcon.iconset
+rm -rf $iconset
+mkdir -p $iconset
+"$app/Contents/MacOS/Araso" --write-icon $iconset/icon_512x512@2x.png
+for size in 16 32 128 256 512; do
+  sips -z $size $size $iconset/icon_512x512@2x.png --out $iconset/icon_${size}x$size.png >/dev/null
+  (( size < 512 )) && sips -z $((size * 2)) $((size * 2)) $iconset/icon_512x512@2x.png --out $iconset/icon_${size}x$size@2x.png >/dev/null
+done
+iconutil -c icns $iconset -o "$settings/Contents/Resources/AppIcon.icns"
+rm -rf $iconset
 
 # Licenses of everything compiled or copied into the app (MIT and Apache-2.0 ask for them
 # to travel with the binary). A dependency without a license file stops the build.
@@ -60,9 +83,11 @@ if [[ -z $sign ]]; then
   done
 fi
 if [[ -n $sign && $sign != - ]]; then
+  codesign --force --options runtime --sign "$sign" "$settings"  # inside out
   codesign --force --options runtime --sign "$sign" "$app"
   echo "signed with $(codesign -dvv "$app" 2>&1 | sed -n 's/^Authority=//p' | head -1)"
 else
+  codesign --force --sign - "$settings"
   codesign --force --sign - "$app"
   echo "signed ad hoc"
 fi

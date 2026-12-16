@@ -78,6 +78,7 @@ inspired me to build one input method for all three.
 
 1. Download [`Araso.pkg`](https://github.com/nyttastudio/araso/releases/latest/download/Araso.pkg),
    open it and follow the steps. It installs into `/Library/Input Methods` and registers the input source.
+   **Araso Settings**, which opens the settings window, goes into the Applications folder.
 2. Pick **Araso** in the input menu in the menu bar.
 3. To mix in Japanese as in the examples above, turn on **Japanese Input** in the input menu.
    **Japanese is off by default.** In an app you don't type Japanese in (an editor, a terminal), turn
@@ -113,6 +114,7 @@ brew install --cask nyttastudio/tap/araso
 <summary>Install from Terminal</summary>
 
 Instead of the pkg, this installs the latest release into `~/Library/Input Methods` and registers it.
+**Araso Settings**, which opens the settings window, goes into `~/Applications` in your home folder.
 If Araso is already installed, it asks what to do.
 
 ```sh
@@ -242,7 +244,7 @@ password for a copy in `/Library`.
 ### Uninstall
 
 In the settings window, click **About → Uninstall Araso → Uninstall…**. It removes Araso
-from both Input Methods folders (macOS asks for your password if you used the pkg) and switches to
+from both Input Methods folders and the **Araso Settings** app (macOS asks for your password if you used the pkg) and switches to
 another input source. Settings and learned words go only if you tick that in the confirmation.
 
 - If Araso still shows in the input source list in System Settings afterwards, log out and back in once.
@@ -546,6 +548,9 @@ From the input menu (the menu bar, while Araso is selected) you can:
 - turn Japanese Input (the default, for every app without its own) and Live Conversion on or off
 - undo the last learned word, see and forget the words the dictionary changed lately, and open Try
   Typing, the dictionary or the settings window
+
+**Araso Settings** in the Applications folder, or in Spotlight, opens the settings window too. It works
+before Araso is added to the input sources; the **Languages** pane then says how to add it.
 
 The settings window has these panes, and changes apply at once.
 

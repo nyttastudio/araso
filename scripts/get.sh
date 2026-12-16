@@ -21,6 +21,7 @@ url="https://github.com/nyttastudio/araso/releases/latest/download/Araso.zip"
 dest="$HOME/Library/Input Methods"
 app="$dest/Araso.app"
 system="/Library/Input Methods/Araso.app"
+settings="Applications/Araso Settings.app"  # under $HOME here, under / from the pkg
 lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
 action="" deletedata=""
@@ -117,12 +118,19 @@ i=0; while pgrep -x Araso >/dev/null && [ $i -lt 30 ]; do sleep 0.1; i=$((i+1));
 # Before registering: a register that fails ends the script, and the old copy left in the folder
 # would be the same input method twice.
 rm -rf "$dest/.Araso.app.old"
+# The app that opens the settings window, for Spotlight and the Applications folder (releases
+# before it have none). Araso types without it: failing here doesn't stop the install.
+if [ -d "$app/Contents/Helpers/Araso Settings.app" ]; then
+  { mkdir -p "$HOME/Applications" && rm -rf "$HOME/$settings" &&
+    ditto "$app/Contents/Helpers/Araso Settings.app" "$HOME/$settings"; } ||
+    echo "Note: couldn't put Araso Settings in $HOME/Applications; open the settings from the input menu."
+fi
 "$app/Contents/MacOS/Araso" --register
 # Two copies make two input methods, and macOS may launch the wrong one: a reinstall the user
 # chose takes the pkg's copy out (with its receipt). Only after this copy is registered: removed
 # first, it takes the input source (and the user's choice to use it) along.
 if [ "$action" = reinstall ] && [ -d "$system" ] && (exec </dev/tty) 2>/dev/null; then
-  sudo rm -rf "$system" </dev/tty && sudo pkgutil --forget com.nyttastudio.inputmethod.Araso.pkg >/dev/null 2>&1 || true
+  sudo rm -rf "$system" "/$settings" </dev/tty && sudo pkgutil --forget com.nyttastudio.inputmethod.Araso.pkg >/dev/null 2>&1 || true
 fi
 # Araso was Legato in 0.2.0 and Seamtype before it, each under its own bundle identifier: to macOS
 # other input methods. Their copies go once this one is registered (the settings folder moves on
@@ -152,3 +160,4 @@ cat <<'MSG'
 Araso is installed. Add it in System Settings → Keyboard → Input Sources → Edit… → + →
 Korean → Araso (log out and back in once if it isn't listed), then pick it from the input menu.
 MSG
+if [ -d "$HOME/$settings" ]; then echo "Araso Settings, in $HOME/Applications, opens its settings."; fi

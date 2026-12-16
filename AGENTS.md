@@ -370,6 +370,15 @@ the distributed notification `com.nyttastudio.inputmethod.Araso.settingsChanged`
 on it. About's Uninstall… (`Uninstaller.swift`, shown only in a copy under an Input Methods folder)
 deletes both installed copies and the pkg receipt, so testing it uninstalls the real input method:
 run `scripts/install.sh` again afterwards.
+- `Araso Settings.app` (`Sources/ArasoSettings`, `Resources/Settings`; "Araso 설정" in Korean) opens it
+  from an Applications folder, also before Araso is an input source (#137; `AddSourceCard` then says how
+  to add it): it starts the installed copy with `--settings`, or brings the open window forward, and
+  quits. It can't be an alias of Araso.app, which without arguments starts a second IMKServer, and its
+  bundle identifier (`com.nyttastudio.Araso.Settings`) must stay another than the input method's, which
+  `Registration.forgetOtherCopies` unregisters. `build-app.sh` puts it in `Araso.app/Contents/Helpers`
+  (signed before the app around it; its icon is `Araso --write-icon`), and the install paths copy it from
+  there: the pkg's postinstall into `/Applications`, get.sh and install.sh into `~/Applications`. So the
+  pkg's receipt doesn't list it: `Uninstaller`, and the cask's `uninstall delete:`, name it.
 - The Dictionary tab (`DictionaryPane.swift`, tab id `learning`) takes keys in `KeyCaptureView`, an
   NSView that isn't a text view, so no input method sees them. To look at a change, run
   `build/Araso.app/Contents/MacOS/Araso --settings learning` with `ARASO_SUPPORT_DIR`
