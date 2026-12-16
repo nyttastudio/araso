@@ -184,8 +184,14 @@ std::string Server::Handle(const std::string &text, int &connectionClient) {
     std::string op = request["op"].asString();
     std::string refusal = PipeRefusal(request, connectionClient);
     if (!refusal.empty()) {
-        // Not the op itself: it is whatever the other side wrote.
-        Log("refused a request (%s)", refusal.c_str());
+        // Once a minute at most: this is the thread every app's keys wait on, and the log may be a
+        // file. Not the op itself: it is whatever the other side wrote.
+        static ULONGLONG logged = 0;
+        ULONGLONG now = GetTickCount64();
+        if (!logged || now - logged >= 60 * 1000) {
+            logged = now;
+            Log("refused a request (%s)", refusal.c_str());
+        }
         return PipeRefusalAnswer(refusal);
     }
     // A connection has one client: attaching again leaves the last one.
