@@ -502,6 +502,37 @@ $results = @(
     (Case "hello" "ㅗ디ㅣㅐ " { Press-Virtual 0x15; Send-Keys " " } $classic),
     (Case "" "dkssud " { Press-Virtual 0x19; Send-Keys "dkssud " } $classic)
 )
+# Korean off (#139), everywhere and in one app (apps.json: powershell.exe, the WPF field's process),
+# each with something only a running Araso types: the same keys untouched by it would pass too.
+# `Case` has the host read the files again before it opens its field, as the settings window does.
+function Set-Files([string]$settings, [string]$apps) {
+    $support = Join-Path $env:APPDATA "Araso"
+    New-Item -ItemType Directory -Force $support | Out-Null
+    [IO.File]::WriteAllText((Join-Path $support "settings.json"), $settings)
+    [IO.File]::WriteAllText((Join-Path $support "apps.json"), $apps)
+}
+function Press-Return {
+    [Keys]::Key(0x1C, $false, $false); Start-Sleep -Milliseconds 60
+    [Keys]::Key(0x1C, $true, $false); Start-Sleep -Milliseconds 200
+}
+Write-Host "Korean off"
+Set-Files '{ "japanese": true, "korean": false }' '{}'
+$results += Case "dkssud githubdp hello " "dkssud githubdp hello " $null "wpf"
+$results += Case "githubde" "githubで" { Press-Return } "wpf"
+$results += Case "dkssud hello " "dkssud hello " $null $classic
+# With Japanese off too, the switch key has only English to give.
+Set-Files '{ "korean": false }' '{}'
+$results += Case "hello" "hello " { Tap 0x38; Send-Keys " " } "wpf"
+Write-Host "Korean off, on in the WPF field's app"
+Set-Files '{ "korean": false }' '{ "powershell.exe": { "korean": true } }'
+$results += Case "dkssud githubdp " "안녕 github에 " $null "wpf"
+Write-Host "Korean on, off in the WPF field's app"
+Set-Files '{}' '{ "powershell.exe": { "korean": false } }'
+$results += Case "dkssud githubdp " "dkssud githubdp " $null "wpf"
+$results += Case "dkssud hello " "안녕 hello " $null "host"
+Write-Host "Korean on again"
+"settings.json", "apps.json" | ForEach-Object { Remove-Item (Join-Path $env:APPDATA "Araso\$_") -ErrorAction SilentlyContinue }
+$results += Case "dkssud githubdp " "안녕 github에 " $null "wpf"
 # Which key right Alt is here decides how a hold gets to the host (`IsRightAltHangul`).
 Write-Host "right Alt as VK_HANGUL: $(@(Select-String -Path $log -SimpleMatch 'right Alt arrives as VK_HANGUL' -ErrorAction SilentlyContinue).Count) presses"
 # Reported, not required: switching the word just committed in a classic app, whose text Araso

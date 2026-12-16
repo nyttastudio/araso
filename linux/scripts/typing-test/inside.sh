@@ -118,7 +118,28 @@ expect "vim's normal mode passes keys, insert mode decides" "dkssud 안녕 "
 echo '{"japanese": true}' > "$HOME/.config/araso/settings.json"; reload; sleep "$slow"
 field; xdotool type --delay 80 "kyouha "; sleep $((1 + slow)); import -window root "$shots/linux-candidates.png"; xdotool key Return; sleep "$slow"
 expect "Japanese: kanji from the card" "今日は"
-echo '{}' > "$HOME/.config/araso/settings.json"; reload
+
+# Korean off (#139), everywhere and in one app (apps.json: field.py, the field's name to fcitx5),
+# each with something only a running Araso types: the same keys untouched by it would pass too.
+settings="$HOME/.config/araso/settings.json"
+apps="$HOME/.config/araso/apps.json"
+echo '{"japanese": true, "korean": false}' > "$settings"
+field; xdotool type --delay 80 "dkssud githubdp hello "
+expect "Korean off: its keys stay as typed" "dkssud githubdp hello "
+field; xdotool type --delay 80 "githubde"; xdotool key Return; sleep "$slow"
+expect "Korean off: a Japanese particle still splits" "githubで"
+echo '{"korean": false}' > "$settings"
+field; xdotool type --delay 80 "hello"; xdotool key Alt_R; xdotool type --delay 80 " "
+expect "Korean off: the switch key has no Korean to give" "hello "
+echo '{"field.py": {"korean": true}}' > "$apps"
+field; xdotool type --delay 80 "dkssud githubdp "
+expect "Korean off, on in this app" "안녕 github에 "
+echo '{}' > "$settings"; echo '{"field.py": {"korean": false}}' > "$apps"
+field; xdotool type --delay 80 "dkssud githubdp "
+expect "Korean on, off in this app" "dkssud githubdp "
+rm -f "$apps"
+field; xdotool type --delay 80 "dkssud githubdp "
+expect "Korean on again" "안녕 github에 "
 
 # The settings window's Try Typing: typed through fcitx5's Qt module, the addon reports each word.
 rm -f /tmp/settings-out.txt
