@@ -62,7 +62,14 @@ public final class ServiceRuntime {
         var taps = TapTracker()
         /// Edits the host started (a click in the candidate window, a menu item), made the next
         /// time the text service asks with a fresh snapshot.
-        var pending: [(InputSession, SnapshotClient) -> Void] = []
+        var pending: [Pending] = []
+
+        /// `word`: the session whose word or list it is about, for a click in the host's list. A settings
+        /// change puts another in its place, whose word it must not touch.
+        struct Pending {
+            var word: InputSession?
+            let work: (InputSession, SnapshotClient) -> Void
+        }
     
         init(session: InputSession, generation: Int) {
             self.session = session
@@ -238,9 +245,9 @@ public final class ServiceRuntime {
             let korean = request.app.map { policies.policy(for: $0).korean(default: settings.korean) }
                 ?? policies.koreanUsed(default: settings.korean)
             // An entry opened in the editor keeps its language, as on macOS: left out, saving it
-            // made it another reading.
+            // made it another reading. Its own also where the keys don't read cleanly in it (`cycle`).
             let own = request.language.flatMap(Language.init(rawValue:))
-            let languages: [Language] = keys.isEmpty ? [] : Language.english.cycle(
+            let languages: [Language] = keys.isEmpty ? [] : (own ?? .english).cycle(
                 for: keys, japanese: japanese || own == .japanese, korean: korean || own == .korean || own == .mixed)
             response.choices = languages.map { Choice(language: $0.rawValue, text: UserDictionary.reading(keys, as: $0)) }
         case .shortcut:
@@ -288,7 +295,7 @@ public final class ServiceRuntime {
         let field = request.op == .terminated ? SnapshotClient.detached() : SnapshotClient(request.context)
         var reply = ServiceReply()
         var ui = UIState()
-        let session = session(client, field, shown: request.context != nil || request.op == .terminated)
+        let session = session(client, field, shown: request.context != nil, ended: request.op == .terminated)
         switch request.op {
         case .focus:
             active = id
@@ -345,7 +352,7 @@ public final class ServiceRuntime {
         case .pending:
             let work = client.pending
             client.pending.removeAll()
-            for item in work { item(session, field) }
+            for item in work where item.word == nil || item.word === session { item.work(session, field) }
         case .place:
             break // only the host uses where things are
         case .menu:
@@ -354,17 +361,17 @@ public final class ServiceRuntime {
             if let item = request.item { select(item, client: client, id: id, ui: &ui) }
         case .choose:
             if let index = request.index {
-                queue(id) { session, field in session.choose(index, client: field) }
+                queue(id, word: session) { session, field in session.choose(index, client: field) }
             }
         case .pick:
             // As its digit would, as macOS's strip does (`InputSession.pickReading`).
             if let index = request.index, let readings = session.readings, readings.languages.indices.contains(index) {
                 let language = readings.languages[index]
-                queue(id) { session, field in session.pickReading(language, client: field) }
+                queue(id, word: session) { session, field in session.pickReading(language, client: field) }
             }
         case .pickGuess:
             if let index = request.index {
-                queue(id) { session, field in session.pickGuess(index, client: field) }
+                queue(id, word: session) { session, field in session.pickGuess(index, client: field) }
             }
         default:
             break
@@ -379,9 +386,15 @@ public final class ServiceRuntime {
     /// This client's session, rebuilt (after committing what was being typed) when a setting changed.
     /// Not by a request that doesn't show the field (`menu`, `test`) in the middle of a word: nobody
     /// makes its edits, so the word's first keys were lost. The next key, or the field left, does it.
-    private func session(_ client: Client, _ field: SnapshotClient, shown: Bool) -> InputSession {
-        guard client.generation != generation, shown || !client.session.isComposing else { return client.session }
+    private func session(_ client: Client, _ field: SnapshotClient, shown: Bool, ended: Bool) -> InputSession {
+        guard client.generation != generation, shown || ended || !client.session.isComposing else { return client.session }
         let fresh = makeSession()
+        // What was clicked in the word's list goes first: the word is still here. Not without the field,
+        // or once the app ended the composition: nothing makes its edits, and it is dropped with the session.
+        if shown, !ended {
+            for item in client.pending where item.word === client.session { item.work(client.session, field) }
+        }
+        client.pending.removeAll { $0.word === client.session }
         client.session.commit(client: field)
         client.session.saveConverter(unless: converter, discarded: discardedConverters)
         fresh.activate(app: client.session.app ?? client.app)
@@ -392,8 +405,8 @@ public final class ServiceRuntime {
         return fresh
     }
 
-    private func queue(_ id: Int, _ work: @escaping (InputSession, SnapshotClient) -> Void) {
-        clients[id]?.pending.append(work)
+    private func queue(_ id: Int, word: InputSession? = nil, _ work: @escaping (InputSession, SnapshotClient) -> Void) {
+        clients[id]?.pending.append(.init(word: word, work: work))
     }
 
     /// Whether the host has edits waiting for this client (the text service then asks for them).

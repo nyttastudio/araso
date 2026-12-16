@@ -256,6 +256,25 @@ final class Harness {
         #expect(h.document.text.hasPrefix("안녕 gith"))
     }
 
+    /// A reading clicked after a settings change is of the word it was listed for, not of the next one,
+    /// whether the text service asks for the edit or the next key comes first.
+    @Test(arguments: [true, false]) func pickAfterAReloadIsOfItsOwnWord(_ keyFirst: Bool) throws {
+        let h = try Harness()
+        h.type("dkssud")
+        h.press(Keys.rightAlt)
+        h.release(Keys.rightAltUp)
+        let readings = try #require(h.ui?.readings)
+        let korean = try #require(readings.texts.firstIndex(of: "안녕"))
+        _ = h.runtime.handle(ServiceRequest(op: .reload))
+        var pick = ServiceRequest(op: .pick, client: h.client)
+        pick.index = korean
+        _ = h.runtime.handle(pick)
+        if !keyFirst { h.send(ServiceRequest(op: .pending, client: h.client)) }
+        h.type("hello")
+        h.send(ServiceRequest(op: .pending, client: h.client))
+        #expect(h.document.text == "안녕hello")
+    }
+
     @Test func wordIsUnderlinedWhileTyped() throws {
         let h = try Harness()
         h.type("dkssud")
@@ -904,6 +923,17 @@ final class Harness {
             request.language = language
             #expect(h.runtime.handle(request).choices?.contains { $0.language == language } == true)
         }
+    }
+
+    /// dkssud added as Japanese with Korean off: with Korean on again English and Korean are the clean
+    /// readings, and the entry's own is still among them.
+    @Test func readingsKeepAnUncleanLanguageOfTheEntry() throws {
+        let h = try Harness(settings: #"{ "japanese": true }"#)
+        var request = ServiceRequest(op: .readings)
+        request.keys = "dkssud"
+        #expect(h.runtime.handle(request).choices?.map(\.language) == ["english", "korean"])
+        request.language = "japanese"
+        #expect(h.runtime.handle(request).choices?.map(\.language) == ["english", "korean", "japanese"])
     }
 
     @Test func readingsForTheDictionaryEditor() throws {

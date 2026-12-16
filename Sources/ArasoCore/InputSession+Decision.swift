@@ -485,7 +485,7 @@ extension InputSession {
     func record(_ keys: String, as language: Language, engineChoice: Language) {
         if let last = lastRecorded, last.keys == keys, last.language == language { return }
         lastRecorded = (keys, language)
-        if let learning = engine.learn(keys, as: language, engineChoice: engineChoice, korean: koreanEnabled) {
+        if let learning = engine.learn(keys, as: language, engineChoice: engineChoice, korean: koreanEnabled, japanese: japaneseEnabled) {
             learned = Learned(text: committedReading(keys, as: language), language: language, learning: learning)
         }
     }

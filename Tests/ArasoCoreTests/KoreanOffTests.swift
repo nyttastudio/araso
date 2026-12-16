@@ -139,6 +139,23 @@ import Testing
         #expect(engine.rememberedLanguage("chrao", app: nil) == .korean)
     }
 
+    /// Round the readings and back to the first corrects nothing either: a word learned in a language
+    /// that is off here stays for where it is on.
+    @Test(arguments: [Language.korean, .japanese], [1, 2])
+    func backToTheFirstReadingKeepsTheHiddenLanguage(_ hidden: Language, _ times: Int) {
+        let engine = engine()
+        let keys = hidden == .korean ? "dkssud" : "sushi"
+        for _ in 0..<times { engine.learn(keys, as: hidden, engineChoice: .english) }
+        #expect(engine.dictionary.entries.contains { $0.keys == keys && $0.language == hidden })
+        let s = session(korean: hidden != .korean, japanese: hidden != .japanese, engine: engine), field = FakeTextField()
+        typed(keys, in: s, field)
+        let first = field.text
+        repeat { _ = s.handle(.cycle, client: field) } while field.text != first
+        typed(" ", in: s, field)
+        s.activate(app: nil)
+        #expect(engine.dictionary.entries.contains { $0.keys == keys && $0.language == hidden })
+    }
+
     /// Keys remembered as Korean don't keep a Japanese text replacement shortcut from them.
     @Test func rememberedKoreanLeavesJapaneseShortcuts() {
         let engine = engine()

@@ -549,8 +549,10 @@ public final class DictionaryEngine: DecisionEngine, @unchecked Sendable {
     /// to Araso's own reading, which drops a remembered word in one go); nil when it taught
     /// nothing (back to the engine's choice with nothing learned, a word added by hand, keys too long).
     /// `korean`: whether Korean is on where they were typed, for Araso's own reading of them.
+    /// `japanese`: the same for Japanese. An entry in a language that is off there decided nothing, so
+    /// going back to the engine's choice doesn't forget it.
     @discardableResult
-    public func learn(_ keys: String, as language: Language, engineChoice: Language? = nil, korean: Bool = true) -> Learning? {
+    public func learn(_ keys: String, as language: Language, engineChoice: Language? = nil, korean: Bool = true, japanese: Bool = true) -> Learning? {
         let shown = engineChoice ?? decide(keys, context: DecisionContext(korean: korean)).language
         let own = ownDecision(keys, context: DecisionContext(korean: korean)).language
         let day = today()
@@ -560,6 +562,8 @@ public final class DictionaryEngine: DecisionEngine, @unchecked Sendable {
             let learned = { (entry: UserDictionary.Entry) in
                 entry.keys == keys && entry.forEveryApp && entry.source == .learned && entry.language != nil
             }
+            if language == shown, let hidden = store.entries.first(where: learned)?.language,
+               !korean && (hidden == .korean || hidden == .mixed) || !japanese && hidden == .japanese { return nil }
             // Switched away from the reading the dictionary gave, back to Araso's own.
             if language == own, store.entries.first(where: learned)?.language == shown, store.forgetLearned(keys) {
                 learning = .forgot
