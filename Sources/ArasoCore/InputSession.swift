@@ -537,7 +537,7 @@ public final class InputSession {
         self.returnConfirmsOnly = returnConfirmsOnly
         self.fixSlips = fixSlips
         if japaneseEnabled || policies.turnsJapaneseOn, let model = JapaneseModel.shared {
-            japaneseSegmenter = JapaneseSegmenter(english: EnglishModel.shared, japanese: model)
+            japaneseSegmenter = JapaneseSegmenter(english: EnglishModel.shared.base, japanese: model)
         }
     }
 

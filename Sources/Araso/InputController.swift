@@ -513,6 +513,12 @@ final class InputController: IMKInputController {
             default: return .other
             }
         }
+        // On the Norsk layout the ; ' [ keys type ø æ å; ⌥ on the same key types the symbol QWERTY
+        // has there (; : ' " [ {), so URLs and apostrophes can still be typed.
+        if modifiers == .option, let symbol = LatinLayout.current.displacedSymbol(keyCode: event.keyCode,
+                                                                                  shift: event.modifierFlags.contains(.shift)) {
+            return .printable(symbol)
+        }
         if !modifiers.isEmpty { return .other }
         if event.keyCode == KeyCode.escape, event.modifierFlags.contains(.shift) {
             // Not chosen: the app's ⇧Esc, after the word goes in as shown.
