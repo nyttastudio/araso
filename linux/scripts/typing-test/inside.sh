@@ -44,23 +44,31 @@ on() {  # a new field starts in Araso (fcitx5's Active By Default, turned on by 
   fi
 }
 field() {  # starts a fresh field, in Araso, with nothing learned yet
-  rm -f /tmp/out.txt "$HOME/.config/araso/dictionary.json"
+  rm -f /tmp/out.txt /tmp/out.txt.focused "$HOME/.config/araso/dictionary.json"
   reload
   python3 "$here/field.py" /tmp/out.txt >/dev/null 2>&1 &
   field_pid=$!
-  for _ in 1 2 3 4 5 6 7 8 9 10; do
-    xdotool search --name "Araso typing test" >/dev/null 2>&1 && break
-    sleep 0.5
+  # Asked until the field says it has the focus: on a busy machine the window was found before it
+  # could take it, and the keys went nowhere.
+  for _ in $(seq 50); do
+    [ -e /tmp/out.txt.focused ] && break
+    xdotool search --name "Araso typing test" windowfocus >/dev/null 2>&1
+    sleep 0.2
   done
-  xdotool search --name "Araso typing test" windowfocus --sync >/dev/null 2>&1
+  [ -e /tmp/out.txt.focused ] || echo "the field didn't get the focus in 10 s"
+  log_start=$(($(wc -l < /tmp/fcitx5.log) + 1))
   sleep 0.6
   on "a new field"
+}
+why() {  # what a failed case leaves to look at
+  if [ -e /tmp/out.txt.focused ]; then echo "     the field has the focus"; else echo "     the field lost the focus"; fi
+  echo "     fcitx5 since the field opened:"; tail -n "+$log_start" /tmp/fcitx5.log | tail -40
 }
 expect() {  # name, expected text
   sleep 0.8
   got=$(cat /tmp/out.txt 2>/dev/null; printf x)  # the x keeps a trailing newline
   got=${got%x}
-  if [ "$got" = "$2" ]; then echo "ok   $1"; else echo "FAIL $1: expected \"$2\", got \"$got\""; failures=$((failures + 1)); fi
+  if [ "$got" = "$2" ]; then echo "ok   $1"; else echo "FAIL $1: expected \"$2\", got \"$got\""; failures=$((failures + 1)); why; fi
   kill "$field_pid" 2>/dev/null
   wait "$field_pid" 2>/dev/null
 }
