@@ -237,7 +237,11 @@ public final class ServiceRuntime {
                 ?? policies.japaneseUsed(default: settings.japanese)
             let korean = request.app.map { policies.policy(for: $0).korean(default: settings.korean) }
                 ?? policies.koreanUsed(default: settings.korean)
-            let languages: [Language] = keys.isEmpty ? [] : Language.english.cycle(for: keys, japanese: japanese, korean: korean)
+            // An entry opened in the editor keeps its language, as on macOS: left out, saving it
+            // made it another reading.
+            let own = request.language.flatMap(Language.init(rawValue:))
+            let languages: [Language] = keys.isEmpty ? [] : Language.english.cycle(
+                for: keys, japanese: japanese || own == .japanese, korean: korean || own == .korean || own == .mixed)
             response.choices = languages.map { Choice(language: $0.rawValue, text: UserDictionary.reading(keys, as: $0)) }
         case .shortcut:
             response = ServiceResponse()

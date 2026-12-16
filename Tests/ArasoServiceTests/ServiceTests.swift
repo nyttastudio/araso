@@ -868,6 +868,18 @@ final class Harness {
         #expect(["english", "korean"].contains(decision.language))
     }
 
+    /// An entry whose language is off now still offers it, so saving the entry doesn't change it.
+    @Test func readingsKeepTheLanguageOfTheEntryBeingChanged() throws {
+        let h = try Harness(settings: #"{ "korean": false, "japanese": false }"#)
+        for (keys, language) in [("dkssud", "korean"), ("sushi", "japanese")] {
+            var request = ServiceRequest(op: .readings)
+            request.keys = keys
+            #expect(h.runtime.handle(request).choices?.contains { $0.language == language } == false)
+            request.language = language
+            #expect(h.runtime.handle(request).choices?.contains { $0.language == language } == true)
+        }
+    }
+
     @Test func readingsForTheDictionaryEditor() throws {
         let h = try Harness()
         var request = ServiceRequest(op: .readings)
