@@ -51,7 +51,8 @@ private:
     static DWORD WINAPI Listen(LPVOID server);
     static DWORD WINAPI Serve(LPVOID connection);
 
-    /// One request from a text service (on the main thread): the answer to send back.
+    /// One request from a text service (on the main thread): the answer to send back, or a refusal
+    /// when it isn't one a text service sends for its own client (PipeGate.h).
     std::string Handle(const std::string &request, int &connectionClient);
     void Disconnected(int client);
     void Notify(const Json &response);

@@ -79,8 +79,9 @@ int Register(bool add) {
     return ok ? 0 : 1;
 }
 
-/// Every model loads from the install and decides as it should (for the installer's build).
-int SelfTest() {
+/// Every model loads from the install and decides as it should (for the installer's build), and the
+/// settings model (About) says `version` when one is given.
+int SelfTest(const std::string &version) {
     std::wstring error;
     if (!Bridge::Shared().Start(error)) {
         Log("selftest: %s", Utf8(error).c_str());
@@ -99,19 +100,20 @@ int SelfTest() {
     readings.set("keys", "rk");
     bool strings = !L("Araso Settings…").empty();
     bool choices = Bridge::Shared().Request(readings)["choices"].size() >= 2;
-    bool ok = english && korean && strings && choices;
-    Log("selftest: english %d korean %d readings %d", english, korean, choices);
+    Json settings = Json::object();
+    settings.set("op", "settings");
+    std::string shown = Bridge::Shared().Request(settings)["settings"]["version"].asString();
+    bool versions = version.empty() || shown == version;
+    bool ok = english && korean && strings && choices && versions;
+    Log("selftest: english %d korean %d readings %d version %d", english, korean, choices, versions);
     // A console started it (the build): say so there too.
     if (AttachConsole(ATTACH_PARENT_PROCESS)) {
         DWORD written = 0;
         const char *line = ok ? "selftest: ok\r\n" : "selftest: FAILED\r\n";
         WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), line, static_cast<DWORD>(strlen(line)), &written, nullptr);
         // The version this exe was built as, and the one the settings model gives back (About's).
-        Json settings = Json::object();
-        settings.set("op", "settings");
-        std::string versions = "selftest: version " + Bridge::Version() + ", settings model " +
-                               Bridge::Shared().Request(settings)["settings"]["version"].dump() + "\r\n";
-        WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), versions.c_str(), static_cast<DWORD>(versions.size()), &written, nullptr);
+        std::string built = "selftest: version " + Bridge::Version() + ", settings model " + shown + "\r\n";
+        WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), built.c_str(), static_cast<DWORD>(built.size()), &written, nullptr);
     }
     return ok ? 0 : 1;
 }
@@ -149,7 +151,8 @@ int LoadTextService() {
     return SUCCEEDED(hr) ? 0 : 1;
 }
 
-/// What a text service does first: open the host's pipe and attach. Exit 0 when it got a client id.
+/// What a text service does first: open the host's pipe and attach. Exit 0 when it got a client id
+/// and the host then refused it the settings, which are not a text service's to ask for.
 int AttachTest() {
     HANDLE pipe = CreateFileW(PipeName().c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
                               FILE_FLAG_OVERLAPPED, nullptr);
@@ -158,10 +161,12 @@ int AttachTest() {
     SetNamedPipeHandleState(pipe, &mode, nullptr, nullptr);
     std::string answer;
     bool ok = Transact(pipe, R"({"op":"attach","app":"appcontainer-test.exe","window":0,"pid":0})", answer, 5000);
+    std::string settings;
+    bool asked = ok && Transact(pipe, R"({"op":"settings"})", settings, 5000);
     CloseHandle(pipe);
     if (!ok) return 2;
-    Json response = Json::parse(answer);
-    return response["reply"]["client"].asInt() ? 0 : 3;
+    if (!Json::parse(answer)["reply"]["client"].asInt()) return 3;
+    return asked && Json::parse(settings)["error"].asString() == "not allowed" ? 0 : 4;
 }
 
 /// Starts this exe with --attach-test in an AppContainer, as a Store app's text service runs.
@@ -224,7 +229,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
 
     int result;
     if (Has(args, L"--selftest")) {
-        result = SelfTest();
+        result = SelfTest(Utf8(After(args, L"--selftest")));
     } else if (Has(args, L"--settings")) {
         std::wstring tab = After(args, L"--settings");
         result = RunSettings(tab.empty() || tab.rfind(L"--", 0) == 0 ? "general" : Utf8(tab));

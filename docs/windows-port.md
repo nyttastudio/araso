@@ -34,6 +34,17 @@ new. This file maps each macOS piece to its Windows one and says where the two d
 - **What only the host can start** (a click in the strip or the card, a vim mode change that
   commits, the menu's Pause) is queued for the client; the host posts `Araso.Pending` to the DLL's
   message-only window, and the DLL fetches and makes those edits in an edit session.
+- **The pipe takes a text service's requests only.** A text service runs inside every app, so the
+  pipe is open to sandboxed (AppContainer) and low-integrity processes, and anything in them can
+  write to it. The host (`windows/host/PipeGate.cpp`) lets through `attach`, `detach`, `focus`,
+  `blur`, `terminated`, `test`, `key`, `keyUp`, `pending`, `place`, `menu` and `menuSelect`, and
+  after `attach` only for the client that connection got (`unknown client` otherwise, on which the
+  text service attaches again); the rest is `not allowed`. It passes on the request it checked,
+  written again, since C++ and Swift read a key given twice differently. The settings window calls
+  the bridge in its own process, and `--vim` and the settings window's reload come by `WM_COPYDATA`.
+  Still open to any process that reaches the pipe, since the menu needs it: `menuSelect` changes
+  what the menu does (Japanese, live conversion, the entry of the app the connection says it is,
+  forgetting words) and `menu` names the words the dictionary changed lately.
 - **A key kept is never lost.** TSF holds a text service to what `OnTestKeyDown` answered: a key
   it keeps reaches the app nowhere else (a classic app gets `VK_PROCESSKEY`), and one it lets go
   never comes to `OnKeyDown`. So the host answers `test` for every key: letters, digits, Space and
@@ -96,7 +107,7 @@ new. This file maps each macOS piece to its Windows one and says where the two d
   real key events into a WPF TextBox, Notepad's Edit control and the settings window's Try Typing
   (Korean, English, a switch while typing and after a word, right Alt held for the guesses, the pause tap, and 한/영 and 한자 as
   `VK_HANGUL`/`VK_HANJA`, and 한/영's own scan code); a process in an AppContainer, as a Store
-  app's text service runs, attaching to the host (`ArasoHost.exe --appcontainer-test`); and on
+  app's text service runs, attaching to the host and being refused the settings (`ArasoHost.exe --appcontainer-test`); and on
   ARM64, where the runner has no desktop to type into, the text service created through COM in an
   ARM64 and an x64 process (`ArasoHost.exe --load-text-service`).
   Not yet checked: a real Korean keyboard, and typing on ARM64 hardware.
@@ -114,8 +125,10 @@ new. This file maps each macOS piece to its Windows one and says where the two d
   forwarder (`windows/scripts/arm64x-forwarder.ps1`) to `ArasoTipArm64.dll` and `ArasoTipX64.dll`
   beside it, and registration writes the forwarder's path (x86 apps have their own registry view
   and the x86 build). `windows/scripts/check-cross.sh` compiles
-  and links it on macOS or Linux with `zig c++`, to catch errors before CI.
+  and links it on macOS or Linux with `zig c++`, to catch errors before CI, and runs
+  `windows/tests` (what the pipe lets through) there.
 - `.github/workflows/windows.yml` builds and tests both on `windows-latest`, stages them with the
-  Swift and Visual C++ runtimes and the data, runs `ArasoHost.exe --selftest`, and leaves
+  Swift and Visual C++ runtimes and the data, runs `ArasoHost.exe --selftest <version>` and
+  `windows/scripts/pipe-test.ps1` (typing through the pipe, and what it must refuse), and leaves
   `Araso-Setup.exe` as an artifact.
 - The icons: `swift windows/scripts/make-icon.swift [--slash] windows/Resources/Araso.ico`.

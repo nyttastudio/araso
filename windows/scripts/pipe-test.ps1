@@ -1,30 +1,44 @@
 # Starts ArasoHost.exe --server from a staged folder and types through its pipe as the text service
 # does: attach, the keys of "dkssud" with a snapshot of the field, then blur. The field must end up
 # "안녕", composed while typed and put in by blur. The CI's check that the host serves, not only builds.
-# With a version, the settings model (About) must report it.
-#   pwsh windows/scripts/pipe-test.ps1 build/stage [0.2.4]
-param([string]$Stage = "build/stage", [string]$Version = "")
+# What a text service has no business asking (PipeGate.h) must be refused.
+#   pwsh windows/scripts/pipe-test.ps1 build/stage
+param([string]$Stage = "build/stage")
 $ErrorActionPreference = "Stop"
 
 $server = Start-Process -FilePath (Join-Path $Stage "ArasoHost.exe") -ArgumentList "--server" -PassThru
 try {
     $name = "Araso.$((Get-Process -Id $PID).SessionId).$env:USERNAME"
-    $pipe = New-Object System.IO.Pipes.NamedPipeClientStream(".", $name, [System.IO.Pipes.PipeDirection]::InOut)
-    # The host warms its models up before it serves.
-    $pipe.Connect(60000)
-    $pipe.ReadMode = [System.IO.Pipes.PipeTransmissionMode]::Message
+    function Connect {
+        $new = New-Object System.IO.Pipes.NamedPipeClientStream(".", $name, [System.IO.Pipes.PipeDirection]::InOut)
+        # The host warms its models up before it serves.
+        $new.Connect(60000)
+        $new.ReadMode = [System.IO.Pipes.PipeTransmissionMode]::Message
+        return $new
+    }
+    $pipe = Connect
 
-    function Send([hashtable]$request) {
-        $bytes = [Text.Encoding]::UTF8.GetBytes(($request | ConvertTo-Json -Depth 8 -Compress))
-        $pipe.Write($bytes, 0, $bytes.Length)
-        $pipe.Flush()
+    function Send([hashtable]$request, $on = $pipe) {
+        return Send-Text ($request | ConvertTo-Json -Depth 8 -Compress) $on
+    }
+    function Send-Text([string]$text, $on = $pipe) {
+        $bytes = [Text.Encoding]::UTF8.GetBytes($text)
+        $on.Write($bytes, 0, $bytes.Length)
+        $on.Flush()
         $buffer = New-Object byte[] 65536
         $answer = New-Object System.IO.MemoryStream
         do {
-            $read = $pipe.Read($buffer, 0, $buffer.Length)
+            $read = $on.Read($buffer, 0, $buffer.Length)
             $answer.Write($buffer, 0, $read)
-        } while (-not $pipe.IsMessageComplete)
+        } while (-not $on.IsMessageComplete)
         return [Text.Encoding]::UTF8.GetString($answer.ToArray()) | ConvertFrom-Json
+    }
+
+    function Refused([string]$text, [string]$expected, $on = $pipe) {
+        $answer = Send-Text $text $on
+        if ($answer.error -ne $expected -or $answer.settings) {
+            throw "$text wasn't refused ('$expected'): $($answer | ConvertTo-Json -Depth 8)"
+        }
     }
 
     # The field, as the text service sees it, and its edits made as TextService::ApplyOps does.
@@ -47,6 +61,7 @@ try {
         }
     }
 
+    Refused '{"op":"menu","client":1}' "unknown client" # nothing attached yet
     $attached = Send @{ op = "attach"; app = "notepad.exe"; window = 0; pid = $PID }
     $client = $attached.reply.client
     if (-not $client) { throw "no client id: $($attached | ConvertTo-Json -Depth 8)" }
@@ -64,9 +79,31 @@ try {
     $answer = Send @{ op = "blur"; client = $client; context = (Context) }
     Apply $answer.reply.ops
     if ($script:text -ne "안녕" -or $script:marked) { throw "blur left '$script:text' (marked: $script:marked)" }
-    $model = Send @{ op = "settings" }
-    Write-Host "pipe test: the settings model says version '$($model.settings.version)'"
-    if ($Version -and $model.settings.version -ne $Version) { throw "the host says version '$($model.settings.version)', not $Version" }
+
+    # The settings window's requests and the host's own, with and without this connection's client.
+    foreach ($op in "settings", "change", "reload", "release", "decide", "readings", "shortcut", "vim", "choose", "pick",
+                    "pickGuess", "nonsense") {
+        Refused "{`"op`":`"$op`"}" "not allowed"
+        Refused "{`"op`":`"$op`",`"client`":$client}" "not allowed"
+    }
+    Refused "not json" "not allowed"
+    # Another connection can't use this one's client, before or after it attaches.
+    $other = Connect
+    Refused "{`"op`":`"menu`",`"client`":$client}" "unknown client" $other
+    $second = (Send @{ op = "attach"; app = "other.exe"; window = 0; pid = $PID } $other).reply.client
+    if (-not $second -or $second -eq $client) { throw "the second connection got client '$second'" }
+    Refused "{`"op`":`"menu`",`"client`":$client}" "unknown client" $other
+    Refused "{`"op`":`"detach`",`"client`":$client}" "unknown client" $other
+    # Attaching again gives a new client and leaves the last one.
+    $third = (Send @{ op = "attach"; app = "other.exe"; window = 0; pid = $PID } $other).reply.client
+    if (-not $third -or $third -eq $second) { throw "attaching again gave client '$third'" }
+    Refused "{`"op`":`"menu`",`"client`":$second}" "unknown client" $other
+    # A key given twice: what was checked (the last) is what the bridge gets, not the first.
+    $twice = Send-Text "{`"op`":`"settings`",`"op`":`"menu`",`"client`":$third}" $other
+    if ($twice.settings -or -not $twice.reply.menu) { throw "an op given twice: $($twice | ConvertTo-Json -Depth 8)" }
+    $other.Dispose()
+    Write-Host "pipe test: other requests refused"
+
     $menu = Send @{ op = "menu"; client = $client }
     if (-not ($menu.reply.menu | Where-Object { $_.id -eq "settings" })) { throw "no menu" }
     Send @{ op = "detach"; client = $client } | Out-Null

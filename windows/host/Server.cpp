@@ -1,6 +1,7 @@
 #include "Server.h"
 
 #include "Bridge.h"
+#include "PipeGate.h"
 #include "Updater.h"
 
 #include <sddl.h>
@@ -40,7 +41,7 @@ RECT RectFrom(const Json &value, bool &ok) {
 }
 
 /// Who may open the pipe: this user, apps in sandboxes (AppContainers) and low-integrity apps such
-/// as browsers' renderers, so typing works in Store apps too.
+/// as browsers' renderers, so typing works in Store apps too. What they may ask is PipeGate.h's.
 SECURITY_ATTRIBUTES *PipeSecurity() {
     static SECURITY_ATTRIBUTES attributes = {sizeof attributes, nullptr, FALSE};
     if (attributes.lpSecurityDescriptor) return &attributes;
@@ -181,9 +182,21 @@ DWORD WINAPI Server::Serve(LPVOID parameter) {
 std::string Server::Handle(const std::string &text, int &connectionClient) {
     Json request = Json::parse(text);
     std::string op = request["op"].asString();
-    std::string answer = Bridge::Shared().RequestText(text);
+    std::string refusal = PipeRefusal(request, connectionClient);
+    if (!refusal.empty()) {
+        // Not the op itself: it is whatever the other side wrote.
+        Log("refused a request (%s)", refusal.c_str());
+        return PipeRefusalAnswer(refusal);
+    }
+    // A connection has one client: attaching again leaves the last one.
+    if (op == "attach" && connectionClient) {
+        Disconnected(connectionClient);
+        connectionClient = 0;
+    }
+    // What was checked, not the text it came as: the bridge reads a key given twice otherwise.
+    std::string answer = Bridge::Shared().RequestText(request.dump());
     Json response = Json::parse(answer);
-    int id = request["client"].asInt();
+    int id = connectionClient;
 
     if (op == "attach") {
         id = response["reply"]["client"].asInt();
