@@ -127,18 +127,21 @@ public struct AppPolicy: Codable, Equatable, Sendable {
     /// (`Settings.japanese`). Off, words are decided between Korean and English only, as with
     /// Japanese off everywhere. Only an app's entry sets it: the Languages tab is the default.
     public var japanese: Bool?
+    /// Korean in this app, as `japanese`: nil follows the Languages tab (`Settings.korean`).
+    public var korean: Bool?
 
     public static let standardSwitchKeys: Set<SwitchKey> = [.rightOption, .shiftEscape]
 
     public init(enabled: Bool = true, conversionThreshold: Double = 0.5,
                 switchKeys: Set<SwitchKey> = AppPolicy.standardSwitchKeys, holdSpace: Bool = false,
-                fullWidth: Bool = true, japanese: Bool? = nil) {
+                fullWidth: Bool = true, japanese: Bool? = nil, korean: Bool? = nil) {
         self.enabled = enabled
         self.conversionThreshold = conversionThreshold
         self.switchKeys = switchKeys
         self.holdSpace = holdSpace
         self.fullWidth = fullWidth
         self.japanese = japanese
+        self.korean = korean
     }
 
     /// Whether a key going down is a shortcut recorded to switch languages here.
@@ -163,6 +166,8 @@ public struct AppPolicy: Codable, Equatable, Sendable {
 
     /// Whether Japanese is on here, given the Languages tab's setting.
     public func japanese(default japaneseOn: Bool) -> Bool { japanese ?? japaneseOn }
+    /// Whether Korean is on here, given the Languages tab's setting.
+    public func korean(default koreanOn: Bool) -> Bool { korean ?? koreanOn }
 
     public static let standard = AppPolicy()
     /// The "strict" choice: convert only when quite sure (short shell commands and identifiers
@@ -178,18 +183,20 @@ public struct AppPolicy: Codable, Equatable, Sendable {
         public var holdSpace: Bool?
         public var fullWidth: Bool?
         public var japanese: Bool?
+        public var korean: Bool?
         /// 0.1.8 and earlier: true sent Esc to the app, false made it switch. Read for an entry
         /// that doesn't name `switchKeys`, as a change to the default's Esc, and kept until it does.
         var escapeToApp: Bool?
 
         public init(enabled: Bool? = nil, conversionThreshold: Double? = nil, switchKeys: Set<SwitchKey>? = nil,
-                    holdSpace: Bool? = nil, fullWidth: Bool? = nil, japanese: Bool? = nil) {
+                    holdSpace: Bool? = nil, fullWidth: Bool? = nil, japanese: Bool? = nil, korean: Bool? = nil) {
             self.enabled = enabled
             self.conversionThreshold = conversionThreshold
             self.switchKeys = switchKeys
             self.holdSpace = holdSpace
             self.fullWidth = fullWidth
             self.japanese = japanese
+            self.korean = korean
         }
 
         /// The keys of `policy` that differ from `base`.
@@ -199,7 +206,8 @@ public struct AppPolicy: Codable, Equatable, Sendable {
                       switchKeys: policy.switchKeys == base.switchKeys ? nil : policy.switchKeys,
                       holdSpace: policy.holdSpace == base.holdSpace ? nil : policy.holdSpace,
                       fullWidth: policy.fullWidth == base.fullWidth ? nil : policy.fullWidth,
-                      japanese: policy.japanese == base.japanese ? nil : policy.japanese)
+                      japanese: policy.japanese == base.japanese ? nil : policy.japanese,
+                      korean: policy.korean == base.korean ? nil : policy.korean)
         }
 
         /// The app's switch keys follow the default again, 0.1.8's `escapeToApp` gone with them.
@@ -218,7 +226,8 @@ public struct AppPolicy: Codable, Equatable, Sendable {
                              switchKeys: keys,
                              holdSpace: holdSpace ?? base.holdSpace,
                              fullWidth: fullWidth ?? base.fullWidth,
-                             japanese: japanese ?? base.japanese)
+                             japanese: japanese ?? base.japanese,
+                             korean: korean ?? base.korean)
         }
 
         /// A switch key, or nil for one this version can't read.
@@ -228,7 +237,7 @@ public struct AppPolicy: Codable, Equatable, Sendable {
         }
 
         private enum CodingKeys: String, CodingKey {
-            case enabled, conversionThreshold, switchKeys, holdSpace, fullWidth, japanese, escapeToApp
+            case enabled, conversionThreshold, switchKeys, holdSpace, fullWidth, japanese, korean, escapeToApp
         }
 
         public init(from decoder: Decoder) throws {
@@ -243,6 +252,7 @@ public struct AppPolicy: Codable, Equatable, Sendable {
             holdSpace = value(.holdSpace)
             fullWidth = value(.fullWidth)
             japanese = value(.japanese)
+            korean = value(.korean)
             escapeToApp = value(.escapeToApp)
         }
 
@@ -254,6 +264,7 @@ public struct AppPolicy: Codable, Equatable, Sendable {
             try c.encodeIfPresent(holdSpace, forKey: .holdSpace)
             try c.encodeIfPresent(fullWidth, forKey: .fullWidth)
             try c.encodeIfPresent(japanese, forKey: .japanese)
+            try c.encodeIfPresent(korean, forKey: .korean)
             // The 0.1.8 key stays until the entry names its own switch keys.
             if switchKeys == nil { try c.encodeIfPresent(escapeToApp, forKey: .escapeToApp) }
         }
@@ -298,9 +309,10 @@ public struct AppPolicies: Sendable {
 
     /// What every app uses unless its own entry says otherwise.
     public var defaultPolicy: AppPolicy {
-        // The default's Japanese is the Languages tab's: a "*" entry naming it is left out.
+        // The default's Japanese and Korean are the Languages tab's: a "*" entry naming them is left out.
         var policy = overrides[Self.defaultKey]?.applied(to: .standard) ?? .standard
         policy.japanese = nil
+        policy.korean = nil
         return policy
     }
 
@@ -325,6 +337,11 @@ public struct AppPolicies: Sendable {
     /// for every app go by.
     public func japaneseUsed(default japaneseOn: Bool) -> Bool { japaneseOn || turnsJapaneseOn }
 
+    /// Whether Korean is on somewhere, as `japaneseUsed`: what its layout and typo fixes go by.
+    public func koreanUsed(default koreanOn: Bool) -> Bool {
+        koreanOn || overrides.contains { $0.key != Self.defaultKey && $0.value.korean == true }
+    }
+
     public func policy(for bundleIdentifier: String?) -> AppPolicy {
         let base = defaultPolicy
         guard let id = bundleIdentifier, id != Self.defaultKey else { return base }
@@ -335,6 +352,7 @@ public struct AppPolicies: Sendable {
     public mutating func setDefault(_ policy: AppPolicy) {
         var policy = policy
         policy.japanese = nil // the Languages tab's
+        policy.korean = nil
         let entry = AppPolicy.Override(difference: policy, from: .standard)
         overrides[Self.defaultKey] = entry == AppPolicy.Override() ? nil : entry
     }

@@ -81,6 +81,8 @@ QString ShortcutName(const Json &shortcut);
 QString KeyNames(const Json &keys);
 /// Tells the addon the files changed (`kanjiReset`: it reset the kanji order too).
 void TellInputMethod(bool kanjiReset = false);
+/// The addon's menu offers an update found; no setting changed, so nothing is read again.
+void TellUpdateChecked();
 
 // Layout: each adds to the pane's column (or to `row` when given).
 void Title(const QString &text, const QString &note);

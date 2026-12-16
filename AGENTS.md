@@ -396,6 +396,12 @@ built-in app list, so add an entry only when the user asks for one.
   `DecisionContext.japanese` false, which `HeuristicEngine`, `SplittingEngine` and
   `DictionaryEngine.withParticle` read as no Japanese model, and hands out no converter.
   `AppJapaneseTests`.
+- `korean` is the same for Korean (nil follows `Settings.korean`, on by default): off, `InputSession.koreanEnabled`
+  passes `DecisionContext.korean` false, so no Korean score, split, dictionary entry or reading of the
+  switch key, and the session skips what makes Hangul itself (mid-word splits, slips, shortcuts, 3-set's
+  digit and symbol keys through `typesSebeolsik`). The model stays loaded. A new Korean path has to ask it
+  too. English has no switch: it is the keys as typed, what everything falls back to. `KoreanOffTests`;
+  `ARASO_KOREAN=0` for `araso-cli --decide` and `--type`.
 
 **Resources.** Data files are found by `Resources.swift`: `Contents/Resources` in the app, the
 source tree in development. SPM resource bundles are avoided on purpose, because they'd sit outside

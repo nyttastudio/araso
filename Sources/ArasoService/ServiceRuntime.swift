@@ -62,7 +62,14 @@ public final class ServiceRuntime {
         var taps = TapTracker()
         /// Edits the host started (a click in the candidate window, a menu item), made the next
         /// time the text service asks with a fresh snapshot.
-        var pending: [(InputSession, SnapshotClient) -> Void] = []
+        var pending: [Pending] = []
+
+        /// `word`: the session whose word or list it is about, for a click in the host's list. A settings
+        /// change puts another in its place, whose word it must not touch.
+        struct Pending {
+            var word: InputSession?
+            let work: (InputSession, SnapshotClient) -> Void
+        }
     
         init(session: InputSession, generation: Int) {
             self.session = session
@@ -156,7 +163,8 @@ public final class ServiceRuntime {
         let session = InputSession(engine: engine, policies: AppPolicies.load(),
                                    converter: converter,
                                    japaneseEnabled: settings.japanese, liveConversion: settings.liveConversion,
-                                   returnConfirmsOnly: settings.returnConfirmsOnly, fixSlips: settings.fixSlips)
+                                   returnConfirmsOnly: settings.returnConfirmsOnly, fixSlips: settings.fixSlips,
+                                   koreanEnabled: settings.korean)
         session.replacements = replacements.entries
         session.fullWidthDigits = settings.fullWidthDigits
         session.fullWidthSpace = settings.fullWidthSpace
@@ -217,10 +225,11 @@ public final class ServiceRuntime {
             if let keys = request.keys, !keys.isEmpty {
                 // As a session in that app decides: a word remembered as Japanese where it is off is
                 // decided again without what was learned (InputSession.decide).
-                let japanese = AppPolicies.load().policy(for: request.app).japanese(default: settings.japanese)
-                var decision = engine.decide(keys, context: DecisionContext(app: request.app, japanese: japanese))
+                let policy = AppPolicies.load().policy(for: request.app)
+                let japanese = policy.japanese(default: settings.japanese), korean = policy.korean(default: settings.korean)
+                var decision = engine.decide(keys, context: DecisionContext(app: request.app, japanese: japanese, korean: korean))
                 if decision.language == .japanese, !japanese {
-                    decision = engine.base.decide(keys, context: DecisionContext(app: request.app, japanese: false))
+                    decision = engine.base.decide(keys, context: DecisionContext(app: request.app, japanese: false, korean: korean))
                 }
                 response.decision = TraceInfo(keys: keys, previous: nil, language: decision.language.rawValue,
                                               confidence: decision.confidence, output: decision.output,
@@ -229,11 +238,17 @@ public final class ServiceRuntime {
         case .readings:
             response = ServiceResponse()
             let keys = request.keys ?? ""
-            // Japanese where the entry applies: its app, or some app when it is for every app.
+            // Japanese and Korean where the entry applies: its app, or some app when it is for every app.
             let policies = AppPolicies.load()
             let japanese = request.app.map { policies.policy(for: $0).japanese(default: settings.japanese) }
                 ?? policies.japaneseUsed(default: settings.japanese)
-            let languages: [Language] = keys.isEmpty ? [] : Language.english.cycle(for: keys, japanese: japanese)
+            let korean = request.app.map { policies.policy(for: $0).korean(default: settings.korean) }
+                ?? policies.koreanUsed(default: settings.korean)
+            // An entry opened in the editor keeps its language, as on macOS: left out, saving it
+            // made it another reading. Its own also where the keys don't read cleanly in it (`cycle`).
+            let own = request.language.flatMap(Language.init(rawValue:))
+            let languages: [Language] = keys.isEmpty ? [] : (own ?? .english).cycle(
+                for: keys, japanese: japanese || own == .japanese, korean: korean || own == .korean || own == .mixed)
             response.choices = languages.map { Choice(language: $0.rawValue, text: UserDictionary.reading(keys, as: $0)) }
         case .shortcut:
             response = ServiceResponse()
@@ -280,7 +295,7 @@ public final class ServiceRuntime {
         let field = request.op == .terminated ? SnapshotClient.detached() : SnapshotClient(request.context)
         var reply = ServiceReply()
         var ui = UIState()
-        let session = session(client, field)
+        let session = session(client, field, shown: request.context != nil, ended: request.op == .terminated)
         switch request.op {
         case .focus:
             active = id
@@ -337,7 +352,7 @@ public final class ServiceRuntime {
         case .pending:
             let work = client.pending
             client.pending.removeAll()
-            for item in work { item(session, field) }
+            for item in work where item.word == nil || item.word === session { item.work(session, field) }
         case .place:
             break // only the host uses where things are
         case .menu:
@@ -346,17 +361,17 @@ public final class ServiceRuntime {
             if let item = request.item { select(item, client: client, id: id, ui: &ui) }
         case .choose:
             if let index = request.index {
-                queue(id) { session, field in session.choose(index, client: field) }
+                queue(id, word: session) { session, field in session.choose(index, client: field) }
             }
         case .pick:
             // As its digit would, as macOS's strip does (`InputSession.pickReading`).
             if let index = request.index, let readings = session.readings, readings.languages.indices.contains(index) {
                 let language = readings.languages[index]
-                queue(id) { session, field in session.pickReading(language, client: field) }
+                queue(id, word: session) { session, field in session.pickReading(language, client: field) }
             }
         case .pickGuess:
             if let index = request.index {
-                queue(id) { session, field in session.pickGuess(index, client: field) }
+                queue(id, word: session) { session, field in session.pickGuess(index, client: field) }
             }
         default:
             break
@@ -369,9 +384,17 @@ public final class ServiceRuntime {
     }
 
     /// This client's session, rebuilt (after committing what was being typed) when a setting changed.
-    private func session(_ client: Client, _ field: SnapshotClient) -> InputSession {
-        guard client.generation != generation else { return client.session }
+    /// Not by a request that doesn't show the field (`menu`, `test`) in the middle of a word: nobody
+    /// makes its edits, so the word's first keys were lost. The next key, or the field left, does it.
+    private func session(_ client: Client, _ field: SnapshotClient, shown: Bool, ended: Bool) -> InputSession {
+        guard client.generation != generation, shown || ended || !client.session.isComposing else { return client.session }
         let fresh = makeSession()
+        // What was clicked in the word's list goes first: the word is still here. Not without the field,
+        // or once the app ended the composition: nothing makes its edits, and it is dropped with the session.
+        if shown, !ended {
+            for item in client.pending where item.word === client.session { item.work(client.session, field) }
+        }
+        client.pending.removeAll { $0.word === client.session }
         client.session.commit(client: field)
         client.session.saveConverter(unless: converter, discarded: discardedConverters)
         fresh.activate(app: client.session.app ?? client.app)
@@ -382,8 +405,8 @@ public final class ServiceRuntime {
         return fresh
     }
 
-    private func queue(_ id: Int, _ work: @escaping (InputSession, SnapshotClient) -> Void) {
-        clients[id]?.pending.append(work)
+    private func queue(_ id: Int, word: InputSession? = nil, _ work: @escaping (InputSession, SnapshotClient) -> Void) {
+        clients[id]?.pending.append(.init(word: word, work: work))
     }
 
     /// Whether the host has edits waiting for this client (the text service then asks for them).
@@ -591,11 +614,14 @@ public final class ServiceRuntime {
                 enabled: policy.enabled, indent: 2)
             add("app.hold", L("Hold the Word After Space or Punctuation"), on: policy.holdSpace,
                 enabled: policy.enabled, indent: 2)
+            add("app.korean", L("Korean Input in This App"), on: policy.korean(default: settings.korean),
+                enabled: policy.enabled, indent: 2)
             add("app.japanese", L("Japanese Input in This App"), on: policy.japanese(default: settings.japanese),
                 enabled: policy.enabled, indent: 2)
             if listed { add("app.remove", L("Use Default Settings in This App"), indent: 1) }
             items.append(.line)
         }
+        add("korean", L("Korean Input"), on: settings.korean)
         add("japanese", L("Japanese Input"), on: settings.japanese)
         // Also where only an app has Japanese on.
         add("live", L("Live Conversion"), on: settings.liveConversion, enabled: japaneseLoaded, indent: 1)
@@ -639,6 +665,9 @@ public final class ServiceRuntime {
         case "app.strict": updatePolicy(app) { $0.conversionThreshold = AppPolicy.strictThreshold }
         case "app.escape": updatePolicy(app) { if $0.switchKeys.remove(.escape) == nil { $0.switchKeys.insert(.escape) } }
         case "app.hold": updatePolicy(app) { $0.holdSpace.toggle() }
+        case "app.korean":
+            let koreanOn = settings.korean
+            updatePolicy(app) { $0.korean = $0.korean(default: koreanOn) == koreanOn ? !koreanOn : nil }
         case "app.japanese":
             let japaneseOn = settings.japanese
             // Back to what the settings say: the app follows them again.
@@ -650,6 +679,7 @@ public final class ServiceRuntime {
             try? policies.save()
             apply(settings)
             changedFiles = true
+        case "korean": update { $0.korean.toggle() }
         case "japanese": update { $0.japanese.toggle() }
         case "live": update { $0.liveConversion.toggle() }
         case "undo":

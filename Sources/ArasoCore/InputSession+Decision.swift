@@ -33,25 +33,25 @@ extension InputSession {
             }
         }
         // 3-set's 0 is ㅋ: after Korean, 0000 is ㅋㅋㅋㅋ (a number to the engine, which a switch key gives).
-        if KoreanLayout.current.isSebeolsik, previousLanguage == .korean, startsAfterHangul, Sebeolsik.isLaughter(keys) {
+        if typesSebeolsik, previousLanguage == .korean, startsAfterHangul, Sebeolsik.isLaughter(keys) {
             keptEnglishByStrict = false
             let decision = Decision(language: .korean, confidence: SplittingEngine.confidence,
                                     output: HangulComposer.compose(keys: keys)?.text ?? keys, explanation: "ㅋ on 3-set's 0 after Korean")
             lastTrace = Trace(keys: keys, previous: previousLanguage, decision: decision, partial: partial)
             return decision
         }
-        var d = engine.decide(keys, context: DecisionContext(previousLanguage: previousLanguage, earlierLanguage: earlierLanguage, partial: partial, app: app, japanese: japaneseEnabled))
+        var d = engine.decide(keys, context: DecisionContext(previousLanguage: previousLanguage, earlierLanguage: earlierLanguage, partial: partial, app: app, japanese: japaneseEnabled, korean: koreanEnabled))
         // A word learned as Japanese while Japanese was on: with it off, the engine without what
         // was learned decides it (sushi stays sushi, not すし). Turned on again, it is learned again.
         if d.language == .japanese, !japaneseEnabled {
-            d = engine.base.decide(keys, context: DecisionContext(previousLanguage: previousLanguage, earlierLanguage: earlierLanguage, partial: partial, app: app, japanese: japaneseEnabled))
+            d = engine.base.decide(keys, context: DecisionContext(previousLanguage: previousLanguage, earlierLanguage: earlierLanguage, partial: partial, app: app, japanese: japaneseEnabled, korean: koreanEnabled))
         }
         // While typing, a consonant at the end may still be waiting for its vowel, which keeps
         // Japanese close and a Korean word under a Strict app's threshold until the word ends
         // (qud: 0.60 while typed, 0.98 at Space). The word as it would go in now decides, so the
         // preview shows what Space commits (병), not English that turns Korean on Space.
         if partial, d.language == .korean, d.confidence < policy.conversionThreshold {
-            let now = engine.decide(keys, context: DecisionContext(previousLanguage: previousLanguage, earlierLanguage: earlierLanguage, partial: false, app: app, japanese: japaneseEnabled))
+            let now = engine.decide(keys, context: DecisionContext(previousLanguage: previousLanguage, earlierLanguage: earlierLanguage, partial: false, app: app, japanese: japaneseEnabled, korean: koreanEnabled))
             if now.language == .korean, now.confidence >= policy.conversionThreshold { d = now }
         }
         // Typed with Caps Lock, keys that are loose jamo throughout, two or more, are an acronym
@@ -118,7 +118,7 @@ extension InputSession {
     /// so preview, commit, and cycling always produce the exact same split.
     private func mixedReading(_ keys: String, decision: Decision? = nil) -> String {
         if let decision, decision.language == .mixed { return decision.output }
-        let decided = engine.decide(keys, context: DecisionContext(app: app, japanese: japaneseEnabled))
+        let decided = engine.decide(keys, context: DecisionContext(app: app, japanese: japaneseEnabled, korean: koreanEnabled))
         return decided.language == .mixed ? decided.output : MixedWord.split(keys)?.text ?? keys
     }
 
@@ -197,12 +197,12 @@ extension InputSession {
     /// has them, then asked again without it, as the dictionary does when a switch goes back.
     func readings(of keys: String, as language: Language, decided: Language,
                           rendered: (String, Language) -> String) -> Readings? {
-        let cycle = language.cycle(for: keys, japanese: japaneseEnabled, splits: engineSplits(keys))
+        let cycle = language.cycle(for: keys, japanese: japaneseEnabled, korean: koreanEnabled, splits: engineSplits(keys))
         guard cycle.count > 1, let selected = cycle.firstIndex(of: language) else { return nil }
         let remembered = engine.rememberedLanguage(keys, app: app)
         let once = engine.correctedOnce(keys, app: app)
         let own = remembered == nil && once == nil ? decided
-            : engine.ownDecision(keys, context: DecisionContext(app: app, japanese: japaneseEnabled)).language
+            : engine.ownDecision(keys, context: DecisionContext(app: app, japanese: japaneseEnabled, korean: koreanEnabled)).language
         return Readings(texts: cycle.map { rendered(keys, $0) }, languages: cycle, selected: selected,
                         own: cycle.firstIndex(of: own), remembered: remembered.flatMap { cycle.firstIndex(of: $0) },
                         once: once.flatMap { cycle.firstIndex(of: $0) })
@@ -233,7 +233,7 @@ extension InputSession {
     /// word (live conversion and Space for candidates when it's Japanese: 이력履歴).
     @discardableResult
     private func splitOffKoreanBeforeOther(_ client: TextClient, composed: HangulComposer.Result?) -> Bool {
-        guard keys.count >= 7, let composed, composed.isBroken,
+        guard koreanEnabled, keys.count >= 7, let composed, composed.isBroken,
               // A clean 2-syllable Korean prefix always produces at least two leading syllables in
               // the full composition: skip non-Korean runs (e.g. repeated consonants) in O(1).
               composed.units.count >= 2,
@@ -253,7 +253,7 @@ extension InputSession {
             // spell Hangul (chanwo…, 초무をころした) stays whole. Judged without context, since
             // right after Japanese everything leans Japanese.
             if wholeIsKorean == nil {
-                wholeIsKorean = engine.decide(keys, context: DecisionContext(partial: true, app: app, japanese: japaneseEnabled)).language == .korean
+                wholeIsKorean = engine.decide(keys, context: DecisionContext(partial: true, app: app, japanese: japaneseEnabled, korean: koreanEnabled)).language == .korean
             }
             guard wholeIsKorean == true else { return false }
             let back = String(chars[cut...])
@@ -273,7 +273,7 @@ extension InputSession {
     /// A known English word, one with a Korean particle (google에서), or romaji the engine is
     /// sure is Japanese (no word starts with っ or ん: that cut takes a letter from the Korean).
     private func isOtherLanguageWord(_ keys: String) -> Bool {
-        let decision = engine.decide(keys, context: DecisionContext(previousLanguage: .korean, partial: true, app: app, japanese: japaneseEnabled))
+        let decision = engine.decide(keys, context: DecisionContext(previousLanguage: .korean, partial: true, app: app, japanese: japaneseEnabled, korean: koreanEnabled))
         switch decision.language {
         case .english: return keys.count >= 3 && EnglishModel.shared.isKnownWord(keys)
         case .mixed: return true
@@ -290,7 +290,7 @@ extension InputSession {
     /// part is a particle or two ordinary syllables, the Japanese goes in (kanji with live
     /// conversion) and the rest carries on as Korean, so 를요, 에서 or 도시락은 can follow.
     private func splitOffJapaneseBeforeKorean(_ client: TextClient, composed: HangulComposer.Result?) {
-        guard japaneseEnabled, keys.count >= 5,
+        guard japaneseEnabled, koreanEnabled, keys.count >= 5,
               composed?.isBroken ?? true,
               // Keys that still spell romaji are more Japanese (kyouhago is きょうはご, not きょうは해).
               RomajiComposer.compose(keys, partial: true).strayLetters > 0 else { return }
@@ -306,7 +306,7 @@ extension InputSession {
                   RomajiComposer.compose(front).isClean,
                   // Not an English word with a particle (linderman isn't linで그무).
                   segmenter?.englishWithParticle(front) == nil,
-                  case let decision = engine.decide(front, context: DecisionContext(previousLanguage: previousLanguage, earlierLanguage: earlierLanguage, app: app, japanese: japaneseEnabled)),
+                  case let decision = engine.decide(front, context: DecisionContext(previousLanguage: previousLanguage, earlierLanguage: earlierLanguage, app: app, japanese: japaneseEnabled, korean: koreanEnabled)),
                   decision.language == .japanese, decision.confidence >= 0.9 else { continue }
             keys = front
             let japanese = committedJapanese()
@@ -485,7 +485,7 @@ extension InputSession {
     func record(_ keys: String, as language: Language, engineChoice: Language) {
         if let last = lastRecorded, last.keys == keys, last.language == language { return }
         lastRecorded = (keys, language)
-        if let learning = engine.learn(keys, as: language, engineChoice: engineChoice) {
+        if let learning = engine.learn(keys, as: language, engineChoice: engineChoice, korean: koreanEnabled, japanese: japaneseEnabled) {
             learned = Learned(text: committedReading(keys, as: language), language: language, learning: learning)
         }
     }
@@ -507,7 +507,7 @@ extension InputSession {
               client.text(in: range) == commit.text else { return nil }
 
         let language = commit.kanaFirst ? commit.language
-            : commit.language.next(for: commit.keys, japanese: japaneseEnabled, splits: engineSplits(commit.keys))
+            : commit.language.next(for: commit.keys, japanese: japaneseEnabled, korean: koreanEnabled, splits: engineSplits(commit.keys))
         // Back to the reading it went in as: what went in, a kanji Return confirmed with live conversion too.
         let text = language == commit.committedAs && !commit.kanaFirst ? commit.firstText ?? committedReading(commit.keys, as: language) + commit.boundary(in: language)
                                                   : committedReading(commit.keys, as: language) + commit.boundary(in: language)

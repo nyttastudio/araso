@@ -83,6 +83,8 @@ inspired me to build one input method for all three.
 3. To mix in Japanese as in the examples above, turn on **Japanese Input** in the input menu.
    **Japanese is off by default.** In an app you don't type Japanese in (an editor, a terminal), turn
    off **Japanese Input in This App** in the app's part of the menu: words there are Korean or English only.
+   If you don't type Korean, turn off **Korean Input** in the input menu, or **Korean** in the settings
+   window's Languages tab: words are then English or Japanese only.
 
 It runs on macOS 13 or later, on Apple silicon and Intel, and is notarized by Apple. It takes ~50 MB of
 memory (plus the ~35 MB Japanese dictionary when Japanese is on) and ~47 MB on disk, with nothing
@@ -543,9 +545,9 @@ From the input menu (the menu bar, while Araso is selected) you can:
 - pause Araso in this text field (like the pause key)
 - turn word conversion on or off for the app in front, set its conversion threshold
   (Normal/Strict), whether Esc switches languages, whether the word is held after Space or
-  punctuation and whether Japanese is on in it, or drop its settings. Those are greyed while
+  punctuation and whether Korean and Japanese are on in it, or drop its settings. Those are greyed while
   conversion is off
-- turn Japanese Input (the default, for every app without its own) and Live Conversion on or off
+- turn Korean Input and Japanese Input (the default, for every app without its own) and Live Conversion on or off
 - undo the last learned word, see and forget the words the dictionary changed lately, and open Try
   Typing, the dictionary or the settings window
 
@@ -556,9 +558,9 @@ The settings window has these panes, and changes apply at once.
 
 | Pane | What's there |
 | --- | --- |
-| Languages | converting words on or off, Japanese on or off, the Layouts card (Hangul: 2-set, 3-set final, 3-set 390; English and romaji: QWERTY, Colemak, Colemak-DH), Japanese input and its options, resetting the kanji candidate order |
+| Languages | converting words on or off, Korean and Japanese on or off, the Layouts card (Hangul: 2-set, 3-set final, 3-set 390; English and romaji: QWERTY, Colemak, Colemak-DH), Japanese input and its options, resetting the kanji candidate order |
 | Keys | the language switch keys, Return, the pause key |
-| Apps | how sure a word must be to convert (Normal, Strict) and per-app behavior: Japanese, switch keys, after Space / punctuation (`apps.json`) |
+| Apps | how sure a word must be to convert (Normal, Strict) and per-app behavior: Korean, Japanese, switch keys, after Space / punctuation (`apps.json`) |
 | Dictionary | words you added and words learned, in one list (`dictionary.json`): **+** to type keys and pick their reading (English, Korean, Japanese) and app; from a row's ⋯, keep a learned word for good or remove it. A word corrected once shows how long until it's forgotten |
 | Try Typing | how each word was decided, with scores, and adding its keys to the dictionary |
 | About | version, what changed, updates, uninstall |
@@ -580,6 +582,7 @@ restart the input method: `pkill -x Araso`.
 
 | Key | Default | What it does |
 | --- | --- | --- |
+| `korean` | on | Detect Korean. Off, no word is taken as Korean: no particle after English (`github에`), no Korean reading on the switch key, no typo guesses. English is the letters as typed, so it has no setting; with Japanese off too, only English is left. |
 | `japanese` | **off** | Detect romaji Japanese and convert it. |
 | `liveConversion` | off | While you type a Japanese phrase, show its top kanji candidate (`今日はいい天気でs`); Return commits it as shown. Like macOS Live Conversion. |
 | `returnConfirmsOnly` | on | Return on an underlined word only confirms it. Off, the app gets that Return too (a Japanese phrase is still only confirmed). |
@@ -630,6 +633,7 @@ unless you list it.
 | `holdSpace` | `false` | Space or a punctuation mark (not a digit) goes inside the underline instead of ending the word. Like a word being typed, a switch key changes it and Delete deletes; the next word puts it in with that character. For terminals, which can't change a committed word, so set per app only (not in `"*"`); Return only confirms it, and text replacements don't fire. |
 | `fullWidth` | `true` | `false` keeps numbers and spaces half-width in this app whatever the full-width settings say (terminals, code editors). |
 | `japanese` | none | Japanese in this app. Left out, it follows `japanese` in `settings.json`; `false` decides words here between Korean and English only (no conversion, no live conversion) even with Japanese on, and `true` types Japanese here even with it off. Per app only. |
+| `korean` | none | Korean in this app, the same way: left out, it follows `korean` in `settings.json`. Per app only. |
 
 </details>
 

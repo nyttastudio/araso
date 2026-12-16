@@ -175,6 +175,7 @@ void EditWord(const Json *word, const std::string &keys) {
         Json request = Json::object();
         request.set("op", "readings");
         request.set("keys", Utf8(text));
+        if (original["language"].isString()) request.set("language", original["language"]);
         Json answer = Request(request);
         const Json &list = answer["choices"];
         bool found = false;

@@ -45,6 +45,9 @@ void BuildLanguages() {
     const Json &settings = g.model["settings"];
     const Json &policy = g.model["defaultPolicy"];
     bool japanese = settings["japanese"].asBool();
+    bool korean = settings["korean"].asBool(true);
+    bool koreanUsed = korean;
+    for (const Json &item : g.model["apps"].items()) koreanUsed = koreanUsed || item["entry"]["korean"].asBool(false);
     // Its options apply wherever Japanese is on: in the settings, or in an app of its own.
     bool japaneseUsed = JapaneseUsed();
 
@@ -52,7 +55,9 @@ void BuildLanguages() {
         ChangeDefault([on](Json &p) { p.set("enabled", on); });
     });
     Note(L("Off: keys go to the app as typed, as with the ABC layout. Apps can differ, under Apps."), S(20));
-    Make(L"STATIC", L("Korean · English") + L"   —   " + L("Always on"), SS_NOPREFIX, Pad() + S(20), g.y,
+    Check(L("Korean"), korean, true, [](bool on) { ChangeSettings([on](Json &s) { s.set("korean", on); }); });
+    Note(L("Off: no word is taken as Korean."), S(20));
+    Make(L"STATIC", L("English") + L"   —   " + L("Always on"), SS_NOPREFIX, Pad() + S(20), g.y,
          ContentWidth() - S(20), S(22), g.font);
     g.y += S(28);
     Check(L("Japanese"), japanese, true, [](bool on) { ChangeSettings([on](Json &s) { s.set("japanese", on); }); });
@@ -60,10 +65,11 @@ void BuildLanguages() {
 
     Heading(L("Layouts"));
     Combo(L("Hangul"), {L("2-set"), L("3-set final"), L("3-set 390")}, KoreanIndex(settings["koreanLayout"].asString()),
-          true, [](int index) {
+          koreanUsed, [](int index) {
               ChangeSettings([index](Json &s) { s.set("koreanLayout", kKoreanLayouts[std::max(0, index)]); });
           });
-    Note(L("3-set types jamo on the digit and symbol keys too; a number on its own stays a number."), S(160));
+    Note(koreanUsed ? L("3-set types jamo on the digit and symbol keys too; a number on its own stays a number.")
+                    : L("Used with Korean on."), S(160));
     int latin = LatinIndex(settings["latinLayout"].asString());
     Combo(L("English letters"), {kLatinNames[0], kLatinNames[1], kLatinNames[2]}, latin, true, [](int index) {
         ChangeSettings([index](Json &s) { s.set("latinLayout", kLatinLayouts[std::max(0, index)]); });
@@ -352,10 +358,11 @@ void BuildApps() {
     Heading(L("Apps that differ"));
     const Json &apps = g.model["apps"];
     if (apps.size() == 0) Note(L("None. Add an app that should work differently."));
-    HWND list = List({{L("App"), 150}, {L("Convert words"), 110}, {L("Conversion"), 110}, {L("Japanese"), 90},
+    HWND list = List({{L("App"), 150}, {L("Convert words"), 110}, {L("Conversion"), 110}, {L("Korean"), 90}, {L("Japanese"), 90},
                       {L("Switch keys"), 150}, {L("After Space / punctuation"), 130}}, S(150));
     std::wstring defaultConversion = strict ? L("Strict") : L("Normal");
-    // An app's Japanese follows the settings' Japanese unless its entry names its own.
+    // An app's Korean and Japanese follow the settings' unless its entry names its own.
+    bool koreanOn = g.model["settings"]["korean"].asBool(true);
     bool japaneseOn = g.model["settings"]["japanese"].asBool(false);
     int row = 0, selectedRow = -1;
     std::vector<std::string> names;
@@ -367,6 +374,7 @@ void BuildApps() {
         std::wstring keys = KeyNames(own["switchKeys"]);
         Row(list, row, {Wide(app), Value(entry, "enabled", OnOff(own["enabled"].asBool(true)), OnOff(policy["enabled"].asBool(true))),
                         Value(entry, "conversionThreshold", own["conversionThreshold"].asNumber() >= Strict() ? L("Strict") : L("Normal"), defaultConversion),
+                        Value(entry, "korean", OnOff(own["korean"].asBool(koreanOn)), OnOff(koreanOn)),
                         Value(entry, "japanese", OnOff(own["japanese"].asBool(japaneseOn)), OnOff(japaneseOn)),
                         Value(entry, "switchKeys", keys.empty() ? L("None — can't switch") : keys, KeyNames(policy["switchKeys"])),
                         Value(entry, "holdSpace", own["holdSpace"].asBool() ? L("Hold") : L("Finish"), L("Finish"))});
@@ -419,6 +427,8 @@ void BuildApps() {
     };
     tri("enabled", L("Convert words"), OnOff(policy["enabled"].asBool(true)), L("On"), L("Off"), Json(true), Json(false));
     tri("conversionThreshold", L("Conversion"), defaultConversion, L("Strict"), L("Normal"), Json(Strict()), Json(0.5));
+    tri("korean", L("Korean"), OnOff(koreanOn), L("On"), L("Off"), Json(true), Json(false));
+    Note(L("Off: no word here is taken as Korean. On: Korean here even when it is off under Languages."), S(20));
     tri("japanese", L("Japanese"), OnOff(japaneseOn), L("On"), L("Off"), Json(true), Json(false));
     Note(L("Off: words here are Korean or English only, as with Japanese off. On: Japanese here even when it is off under Languages."), S(20));
     tri("holdSpace", L("After Space / punctuation"), L("Finish"), L("Hold"), L("Finish"), Json(true), Json(false));

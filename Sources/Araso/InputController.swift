@@ -587,6 +587,7 @@ final class InputController: IMKInputController {
                 // A session from before a settings change is replaced, unpaused, on the next key.
                 #selector(togglePause(_:)), on: current.map { $0.generation == runtime.generation && $0.session.paused } ?? false)
             menu.addItem(.separator())
+            add(L("Korean Input"), #selector(toggleKorean(_:)), on: runtime.settings.korean)
             add(L("Japanese Input"), #selector(toggleJapanese(_:)), on: runtime.settings.japanese)
             add(L("Live Conversion"), #selector(toggleLiveConversion(_:)), on: runtime.settings.liveConversion,
                 enabled: runtime.japaneseLoaded, indent: 1) // also where only an app has Japanese on
@@ -606,7 +607,9 @@ final class InputController: IMKInputController {
                     enabled: policy.enabled, indent: 2, value: app)
                 add(L("Hold the Word After Space or Punctuation"), #selector(toggleHoldSpace(_:)), on: policy.holdSpace,
                     enabled: policy.enabled, indent: 2, value: app)
-                // On or off here whatever the Languages tab says; the item under them is that tab's.
+                // On or off here whatever the Languages tab says; the items above are that tab's.
+                add(L("Korean Input in This App"), #selector(toggleAppKorean(_:)),
+                    on: policy.korean(default: runtime.settings.korean), enabled: policy.enabled, indent: 2, value: app)
                 add(L("Japanese Input in This App"), #selector(toggleAppJapanese(_:)),
                     on: policy.japanese(default: runtime.settings.japanese), enabled: policy.enabled, indent: 2, value: app)
                 if listed {
@@ -650,6 +653,10 @@ final class InputController: IMKInputController {
         return MainActor.assumeIsolated { current?.session.app }
     }
 
+    @objc func toggleKorean(_ sender: Any?) {
+        MainActor.assumeIsolated { Runtime.shared.update { $0.korean.toggle() } }
+    }
+
     @objc func toggleJapanese(_ sender: Any?) {
         MainActor.assumeIsolated { Runtime.shared.update { $0.japanese.toggle() } }
     }
@@ -681,6 +688,14 @@ final class InputController: IMKInputController {
         guard let app = appOf(sender) else { return }
         MainActor.assumeIsolated {
             Runtime.shared.updatePolicy(for: app) { $0.holdSpace.toggle() }
+        }
+    }
+
+    @objc func toggleAppKorean(_ sender: Any?) {
+        guard let app = appOf(sender) else { return }
+        MainActor.assumeIsolated {
+            let koreanOn = Runtime.shared.settings.korean
+            Runtime.shared.updatePolicy(for: app) { $0.korean = $0.korean(default: koreanOn) == koreanOn ? !koreanOn : nil }
         }
     }
 

@@ -23,23 +23,23 @@ public enum Language: String, Codable, Sendable {
     /// Japanese: dkっすd; loose consonants and ㅜ/ㅠ such as ㅁㅊ or ㅜㅜ aren't garbled) as long as a clean alternative exists — a typo can still
     /// be forced into its language when nothing reads cleanly. `splits`: whether the engine
     /// splits the keys (x에, hello월드 as well as github에); left out, the particle split decides.
-    public func next(for keys: String, japanese: Bool = false, splits: Bool? = nil) -> Language {
-        let cycle = cycle(for: keys, japanese: japanese, splits: splits)
+    public func next(for keys: String, japanese: Bool = false, korean: Bool = true, splits: Bool? = nil) -> Language {
+        let cycle = cycle(for: keys, japanese: japanese, korean: korean, splits: splits)
         guard let index = cycle.firstIndex(of: self) else { return cycle.first ?? .english }
         return cycle[(index + 1) % cycle.count]
     }
 
     /// The readings `next` goes through for these keys, in order (this one among them, even
-    /// when garbled, so it can be cycled away from).
-    public func cycle(for keys: String, japanese: Bool = false, splits: Bool? = nil) -> [Language] {
+    /// when garbled, so it can be cycled away from). With `korean` off neither Korean nor a split.
+    public func cycle(for keys: String, japanese: Bool = false, korean: Bool = true, splits: Bool? = nil) -> [Language] {
         // A z arrow on its own reads as the arrow first, and one press of the switch key is 키.
         let order: [Language] = japanese && RomajiComposer.isArrowAlone(keys) ? [.japanese, .korean, .english, .mixed]
             : [.english, .mixed, .korean, .japanese]
         let available = order.filter { language in
             switch language {
             case .english: return true
-            case .mixed: return splits ?? (MixedWord.split(keys) != nil)
-            case .korean: return HangulComposer.composeEachRun(keys) != nil
+            case .mixed: return korean && (splits ?? (MixedWord.split(keys) != nil))
+            case .korean: return korean && HangulComposer.composeEachRun(keys) != nil
             case .japanese: return japanese
             }
         }
@@ -70,15 +70,18 @@ public struct DecisionContext: Sendable {
     /// Japanese is a reading here, if the engine has its model: false in an app that turns it off
     /// (`AppPolicy.japanese`), where the words are decided as with Japanese off everywhere.
     public var japanese: Bool
+    /// Korean is a reading here: false with it off in the settings or the app (`AppPolicy.korean`).
+    public var korean: Bool
 
     public init(previousLanguage: Language? = nil, earlierLanguage: Language? = nil, partial: Bool = false,
-                nudge: Language? = nil, app: String? = nil, japanese: Bool = true) {
+                nudge: Language? = nil, app: String? = nil, japanese: Bool = true, korean: Bool = true) {
         self.previousLanguage = previousLanguage
         self.earlierLanguage = earlierLanguage
         self.partial = partial
         self.nudge = nudge
         self.app = app
         self.japanese = japanese
+        self.korean = korean
     }
 }
 
@@ -218,7 +221,7 @@ public final class HeuristicEngine: DecisionEngine, @unchecked Sendable {
         // asked for by turning the setting on. The switch key gives 키 (`Language.cycle`).
         if japanese != nil, RomajiComposer.isArrowAlone(keys) {
             return Decision(language: .japanese, confidence: 0.99, output: RomajiComposer.compose(keys).text,
-                            explanation: "a z arrow", runnerUp: .korean)
+                            explanation: "a z arrow", runnerUp: context.korean ? .korean : .english)
         }
 
         var e = english.averageLogProbability(keys.filter(\.isLetter))
@@ -243,7 +246,7 @@ public final class HeuristicEngine: DecisionEngine, @unchecked Sendable {
 
         let inKoreanContext = context.previousLanguage?.sentenceLanguage == .korean
             || context.earlierLanguage?.sentenceLanguage == .korean || context.nudge == .korean
-        var k = korean.score(keys: keys, partial: context.partial)
+        var k = context.korean ? korean.score(keys: keys, partial: context.partial) : nil
         let shiftedSingleSyllable = !known && keys.count >= 3 && e < -2.8
             && keys.first.map({ $0.isUppercase && DubeolsikLayout.isKoreanShiftKey($0) }) == true
             && keys.dropFirst().allSatisfy(\.isLowercase)

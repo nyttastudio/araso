@@ -44,23 +44,31 @@ on() {  # a new field starts in Araso (fcitx5's Active By Default, turned on by 
   fi
 }
 field() {  # starts a fresh field, in Araso, with nothing learned yet
-  rm -f /tmp/out.txt "$HOME/.config/araso/dictionary.json"
+  rm -f /tmp/out.txt /tmp/out.txt.focused "$HOME/.config/araso/dictionary.json"
   reload
   python3 "$here/field.py" /tmp/out.txt >/dev/null 2>&1 &
   field_pid=$!
-  for _ in 1 2 3 4 5 6 7 8 9 10; do
-    xdotool search --name "Araso typing test" >/dev/null 2>&1 && break
-    sleep 0.5
+  # Asked until the field says it has the focus: on a busy machine the window was found before it
+  # could take it, and the keys went nowhere.
+  for _ in $(seq 50); do
+    [ -e /tmp/out.txt.focused ] && break
+    xdotool search --name "Araso typing test" windowfocus >/dev/null 2>&1
+    sleep 0.2
   done
-  xdotool search --name "Araso typing test" windowfocus --sync >/dev/null 2>&1
+  [ -e /tmp/out.txt.focused ] || echo "the field didn't get the focus in 10 s"
+  log_start=$(($(wc -l < /tmp/fcitx5.log) + 1))
   sleep 0.6
   on "a new field"
+}
+why() {  # what a failed case leaves to look at
+  if [ -e /tmp/out.txt.focused ]; then echo "     the field has the focus"; else echo "     the field lost the focus"; fi
+  echo "     fcitx5 since the field opened:"; tail -n "+$log_start" /tmp/fcitx5.log | tail -40
 }
 expect() {  # name, expected text
   sleep 0.8
   got=$(cat /tmp/out.txt 2>/dev/null; printf x)  # the x keeps a trailing newline
   got=${got%x}
-  if [ "$got" = "$2" ]; then echo "ok   $1"; else echo "FAIL $1: expected \"$2\", got \"$got\""; failures=$((failures + 1)); fi
+  if [ "$got" = "$2" ]; then echo "ok   $1"; else echo "FAIL $1: expected \"$2\", got \"$got\""; failures=$((failures + 1)); why; fi
   kill "$field_pid" 2>/dev/null
   wait "$field_pid" 2>/dev/null
 }
@@ -137,7 +145,28 @@ expect "vim's normal mode passes keys, insert mode decides" "dkssud 안녕 "
 echo '{"japanese": true}' > "$HOME/.config/araso/settings.json"; reload; sleep "$slow"
 field; xdotool type --delay 80 "kyouha "; sleep $((1 + slow)); import -window root "$shots/linux-candidates.png"; xdotool key Return; sleep "$slow"
 expect "Japanese: kanji from the card" "今日は"
-echo '{}' > "$HOME/.config/araso/settings.json"; reload
+
+# Korean off (#139), everywhere and in one app (apps.json: field.py, the field's name to fcitx5),
+# each with something only a running Araso types: the same keys untouched by it would pass too.
+settings="$HOME/.config/araso/settings.json"
+apps="$HOME/.config/araso/apps.json"
+echo '{"japanese": true, "korean": false}' > "$settings"
+field; xdotool type --delay 80 "dkssud githubdp hello "
+expect "Korean off: its keys stay as typed" "dkssud githubdp hello "
+field; xdotool type --delay 80 "githubde"; xdotool key Return; sleep "$slow"
+expect "Korean off: a Japanese particle still splits" "githubで"
+echo '{"korean": false}' > "$settings"
+field; xdotool type --delay 80 "hello"; xdotool key Alt_R; xdotool type --delay 80 " "
+expect "Korean off: the switch key has no Korean to give" "hello "
+echo '{"field.py": {"korean": true}}' > "$apps"
+field; xdotool type --delay 80 "dkssud githubdp "
+expect "Korean off, on in this app" "안녕 github에 "
+echo '{}' > "$settings"; echo '{"field.py": {"korean": false}}' > "$apps"
+field; xdotool type --delay 80 "dkssud githubdp "
+expect "Korean on, off in this app" "dkssud githubdp "
+rm -f "$apps"
+field; xdotool type --delay 80 "dkssud githubdp "
+expect "Korean on again" "안녕 github에 "
 
 # The settings window's Try Typing: typed through fcitx5's Qt module, the addon reports each word.
 rm -f /tmp/settings-out.txt

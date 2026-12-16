@@ -243,6 +243,38 @@ final class Harness {
         #expect(h.document.composition == nil)
     }
 
+    /// The files read again in the middle of a word, then a request whose edits nobody makes, with no
+    /// field in it: fcitx5's menu drawn again, Windows asking before it sends a key. The word's first
+    /// keys were lost with them; the next key puts them in.
+    @Test(arguments: [ServiceRequest.Op.menu, .test]) func reloadInTheMiddleOfAWordKeepsIt(_ op: ServiceRequest.Op) throws {
+        let h = try Harness()
+        h.type("dkssud gith")
+        _ = h.runtime.handle(ServiceRequest(op: .reload))
+        let ask = h.runtime.handle(ServiceRequest(op: op, client: h.client, key: op == .test ? Keys.left : nil))
+        #expect(ask.reply.ops.isEmpty)
+        h.type("u")
+        #expect(h.document.text.hasPrefix("안녕 gith"))
+    }
+
+    /// A reading clicked after a settings change is of the word it was listed for, not of the next one,
+    /// whether the text service asks for the edit or the next key comes first.
+    @Test(arguments: [true, false]) func pickAfterAReloadIsOfItsOwnWord(_ keyFirst: Bool) throws {
+        let h = try Harness()
+        h.type("dkssud")
+        h.press(Keys.rightAlt)
+        h.release(Keys.rightAltUp)
+        let readings = try #require(h.ui?.readings)
+        let korean = try #require(readings.texts.firstIndex(of: "안녕"))
+        _ = h.runtime.handle(ServiceRequest(op: .reload))
+        var pick = ServiceRequest(op: .pick, client: h.client)
+        pick.index = korean
+        _ = h.runtime.handle(pick)
+        if !keyFirst { h.send(ServiceRequest(op: .pending, client: h.client)) }
+        h.type("hello")
+        h.send(ServiceRequest(op: .pending, client: h.client))
+        #expect(h.document.text == "안녕hello")
+    }
+
     @Test func wordIsUnderlinedWhileTyped() throws {
         let h = try Harness()
         h.type("dkssud")
@@ -828,6 +860,48 @@ final class Harness {
         #expect(h.runtime.handle(request).choices?.contains { $0.language == "japanese" } == false)
     }
 
+    /// The menu's Korean switches: this app's, back to following the settings, then the settings'.
+    @Test func menuTurnsKoreanOff() throws {
+        let h = try Harness()
+        var select = ServiceRequest(op: .menuSelect, client: h.client)
+        select.item = "app.korean"
+        _ = h.send(select)
+        #expect(AppPolicies.load().overrides["notepad.exe"]?.korean == false)
+        var menu = h.send(ServiceRequest(op: .menu, client: h.client)).reply.menu ?? []
+        #expect(menu.first { $0.id == "app.korean" }?.checked == false)
+        #expect(menu.first { $0.id == "korean" }?.checked == true)
+        h.type("dkssud ")
+        #expect(h.document.text == "dkssud ")
+        _ = h.send(select)
+        #expect(AppPolicies.load().overrides["notepad.exe"]?.korean == nil)
+        select.item = "korean"
+        _ = h.send(select)
+        #expect(!Settings.load().korean)
+        menu = h.send(ServiceRequest(op: .menu, client: h.client)).reply.menu ?? []
+        #expect(menu.first { $0.id == "app.korean" }?.checked == false)
+    }
+
+    /// Korean off in the settings, on in one app: typing, the dictionary editor and what the
+    /// settings window reads follow it.
+    @Test func koreanOffInTheSettings() throws {
+        let h = try Harness(settings: #"{ "korean": false }"#, apps: #"{ "talk.exe": { "korean": true } }"#)
+        h.type("dkssud ")
+        #expect(h.document.text == "dkssud ")
+        var request = ServiceRequest(op: .readings)
+        request.keys = "dkssud"
+        request.app = "code.exe"
+        #expect(h.runtime.handle(request).choices?.contains { $0.language == "korean" } == false)
+        request.app = "talk.exe"
+        #expect(h.runtime.handle(request).choices?.contains { $0.language == "korean" } == true)
+        request.op = .decide
+        #expect(h.runtime.handle(request).decision?.language == "korean")
+        request.app = "code.exe"
+        #expect(h.runtime.handle(request).decision?.language == "english")
+        let model = h.runtime.model()
+        #expect(!model.settings.korean)
+        #expect(model.apps.first { $0.app == "talk.exe" }?.policy.korean == true)
+    }
+
     /// The dictionary editor's preview decides as a session in the app would.
     @Test func decideFollowsTheAppsJapanese() throws {
         let h = try Harness(settings: #"{ "japanese": true }"#, apps: #"{ "code.exe": { "japanese": false } }"#)
@@ -837,6 +911,29 @@ final class Harness {
         request.app = "code.exe"
         let decision = try #require(h.runtime.handle(request).decision)
         #expect(["english", "korean"].contains(decision.language))
+    }
+
+    /// An entry whose language is off now still offers it, so saving the entry doesn't change it.
+    @Test func readingsKeepTheLanguageOfTheEntryBeingChanged() throws {
+        let h = try Harness(settings: #"{ "korean": false, "japanese": false }"#)
+        for (keys, language) in [("dkssud", "korean"), ("sushi", "japanese")] {
+            var request = ServiceRequest(op: .readings)
+            request.keys = keys
+            #expect(h.runtime.handle(request).choices?.contains { $0.language == language } == false)
+            request.language = language
+            #expect(h.runtime.handle(request).choices?.contains { $0.language == language } == true)
+        }
+    }
+
+    /// dkssud added as Japanese with Korean off: with Korean on again English and Korean are the clean
+    /// readings, and the entry's own is still among them.
+    @Test func readingsKeepAnUncleanLanguageOfTheEntry() throws {
+        let h = try Harness(settings: #"{ "japanese": true }"#)
+        var request = ServiceRequest(op: .readings)
+        request.keys = "dkssud"
+        #expect(h.runtime.handle(request).choices?.map(\.language) == ["english", "korean"])
+        request.language = "japanese"
+        #expect(h.runtime.handle(request).choices?.map(\.language) == ["english", "korean", "japanese"])
     }
 
     @Test func readingsForTheDictionaryEditor() throws {

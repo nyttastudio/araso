@@ -125,7 +125,7 @@ extension InputSession {
             client.text(in: NSRange(location: entry.location, length: utf16(entry.text))) == entry.text
         }
         let next = asIs ? entry.language
-            : entry.language.next(for: entry.keys, japanese: japaneseEnabled, splits: engineSplits(entry.keys))
+            : entry.language.next(for: entry.keys, japanese: japaneseEnabled, korean: koreanEnabled, splits: engineSplits(entry.keys))
         guard asIs || next != entry.language else { return false }
         // The words after it, while each follows the one before and is as it went in. Only when the
         // word's own space or symbol is as it went in too (`touchedEntry` checks the word alone, all a
@@ -660,7 +660,7 @@ extension InputSession {
                 fixing.cut = (cut + 1..<fixing.pieces[0].keys.count).first { cutKeepsTheWord(fixing, $0) }
             } else if fixing.count < fixing.pieces.count,
                       fixing.pieces[fixing.count].language.cycle(for: fixing.pieces[fixing.count].keys,
-                                                                 japanese: japaneseEnabled, splits: false)
+                                                                 japanese: japaneseEnabled, korean: koreanEnabled, splits: false)
                           .contains(fixing.language) {
                 fixing.count += 1
                 if fixing.count > fixing.marked {
@@ -864,10 +864,10 @@ extension InputSession {
     private func clauseCycle(_ fixing: Fixing) -> [Language] {
         if fixing.count == 1 {
             let keys = clauseKeys(fixing)
-            return fixing.language.cycle(for: keys, japanese: japaneseEnabled, splits: engineSplits(keys))
+            return fixing.language.cycle(for: keys, japanese: japaneseEnabled, korean: koreanEnabled, splits: engineSplits(keys))
         }
         let cycles = fixing.pieces.prefix(fixing.count).enumerated().map { i, word in
-            word.language.cycle(for: i == 0 ? clauseKeys(fixing) : word.keys, japanese: japaneseEnabled, splits: false)
+            word.language.cycle(for: i == 0 ? clauseKeys(fixing) : word.keys, japanese: japaneseEnabled, korean: koreanEnabled, splits: false)
         }
         return [Language.english, .korean, .japanese].filter { language in cycles.allSatisfy { $0.contains(language) } }
     }
@@ -912,7 +912,7 @@ extension InputSession {
     private func restLanguage(_ fixing: Fixing, _ rest: String) -> Language {
         if fixing.lead > 0 { return asItWentIn(fixing) }
         return engine.decide(rest, context: DecisionContext(previousLanguage: fixing.language.sentenceLanguage, app: app,
-                                                            japanese: japaneseEnabled)).language
+                                                            japanese: japaneseEnabled, korean: koreanEnabled)).language
     }
 
     /// The marked text as it reads now (the words it takes in, from the first), and where the clause
@@ -1012,7 +1012,7 @@ extension InputSession {
         let render: (String, Language) -> String = { keys, language in self.committedReading(keys, as: language) }
         if fixing.cut != nil || (fixing.lead > 0 && fixing.count == 1) {
             let head = clauseKeys(fixing)
-            let own = engine.decide(head, context: DecisionContext(app: app, japanese: japaneseEnabled)).language
+            let own = engine.decide(head, context: DecisionContext(app: app, japanese: japaneseEnabled, korean: koreanEnabled)).language
             return readings(of: head, as: fixing.language, decided: own, rendered: render)
         }
         if fixing.count == 1 { return readings(of: first.keys, as: fixing.language, decided: first.decided, rendered: render) }

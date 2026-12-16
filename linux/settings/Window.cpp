@@ -173,6 +173,8 @@ void TellInputMethod(bool kanjiReset) {
     Send("ime", request.dump());
 }
 
+void TellUpdateChecked() { Send("ime", R"({"op":"updateChecked"})"); }
+
 void Apply(Json change, bool kanjiReset) {
     Json request = Json::object();
     request.set("op", "change");

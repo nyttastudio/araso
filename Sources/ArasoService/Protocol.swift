@@ -75,6 +75,8 @@ public struct ServiceRequest: Codable, Sendable {
     public var change: SettingsChange?
     public var body: String?
     public var keys: String?
+    /// `readings`: the language of the dictionary entry being changed, offered even where it is off.
+    public var language: String?
     /// `shortcut`: recorded to switch languages, not to pause.
     public var switching: Bool?
     /// `key`: the text service kept the key from the app (`test` said so), so it can't go there.
