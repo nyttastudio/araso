@@ -44,8 +44,9 @@ on:
       - '!**/*.md'
   workflow_dispatch:
 
+# `package` alone writes (the draft release's assets).
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: windows-${{ github.ref }}
@@ -57,7 +58,7 @@ jobs:
     steps:
       # The data files are read as they are in the repository.
       - run: git config --global core.autocrlf false
-      - uses: compnerd/gha-setup-swift@main
+      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257 # main, 2026-10-29
         with:
           branch: swift-6.4.1-release
           tag: 6.4.1-RELEASE
@@ -126,6 +127,8 @@ jobs:
   package:
     needs: [swift, cpp]
     runs-on: windows-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
