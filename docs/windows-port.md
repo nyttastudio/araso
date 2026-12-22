@@ -28,7 +28,7 @@ new. This file maps each macOS piece to its Windows one and says where the two d
   the selection, the marked range and text before the caret. The DLL sends those with each key
   (`TextContext`: the selection and composition as ACP offsets, and the text from 256 UTF-16 units
   before them to the end of the line after them, up to 4096 units, for a word fixed later in the
-  line and the caret's way back to the line's end); `SnapshotClient` answers from it, applies each edit to its copy and records it with
+  line and the caret's way back to the line's end; of a selection, its first 4096 units); `SnapshotClient` answers from it, applies each edit to its copy and records it with
   the range it replaces; the DLL makes the recorded edits in its edit session, in order.
   `Tests/ArasoServiceTests` drive the runtime the same way (`FakeDocument`).
 - **What only the host can start** (a click in the strip or the card, a vim mode change that
@@ -42,6 +42,15 @@ new. This file maps each macOS piece to its Windows one and says where the two d
   text service attaches again); the rest is `not allowed`. It passes on the request it checked,
   written again, since C++ and Swift read a key given twice differently. The settings window calls
   the bridge in its own process, and `--vim` and the settings window's reload come by `WM_COPYDATA`.
+  Sandboxed apps may read and write the pipe but not serve one of its name (`PipeSecurity`), and a
+  text service checks that what serves it is the `ArasoHost.exe` of its own install (`OpenHostPipe`).
+  In an AppContainer that process can't be looked at, so there only the permissions count, and those
+  don't stop the user's other processes, low-integrity ones included. A text
+  service from before this asks for more than a sandboxed app now gets: until Windows restarts after
+  the update, which is when a DLL in use is replaced, Store apps may get their keys as typed.
+- **A host that hangs is left alone.** When a new connection's `attach` isn't answered, the keys go to
+  the app as typed for 2 s, then one key tries again; each failure in a row doubles it, up to 16 s
+  (`windows/tip/HostRest.h`). Any other request that times out is tried once more on a new connection.
   Still open to any process that reaches the pipe, since the menu needs it: `menuSelect` changes
   what the menu does (Japanese, live conversion, the entry of the app the connection says it is,
   forgetting words) and `menu` names the words the dictionary changed lately.
@@ -107,7 +116,8 @@ new. This file maps each macOS piece to its Windows one and says where the two d
   real key events into a WPF TextBox, Notepad's Edit control and the settings window's Try Typing
   (Korean, English, a switch while typing and after a word, right Alt held for the guesses, the pause tap, and 한/영 and 한자 as
   `VK_HANGUL`/`VK_HANJA`, and 한/영's own scan code); a process in an AppContainer, as a Store
-  app's text service runs, attaching to the host and being refused the settings (`ArasoHost.exe --appcontainer-test`); and on
+  app's text service runs, attaching to the host and being refused the settings and serving the pipe itself (`ArasoHost.exe --appcontainer-test`); a
+  low-integrity process attaching (`--low-integrity-test`); and on
   ARM64, where the runner has no desktop to type into, the text service created through COM in an
   ARM64 and an x64 process (`ArasoHost.exe --load-text-service`).
   Not yet checked: a real Korean keyboard, and typing on ARM64 hardware.
@@ -126,7 +136,7 @@ new. This file maps each macOS piece to its Windows one and says where the two d
   beside it, and registration writes the forwarder's path (x86 apps have their own registry view
   and the x86 build). `windows/scripts/check-cross.sh` compiles
   and links it on macOS or Linux with `zig c++`, to catch errors before CI, and runs
-  `windows/tests` (what the pipe lets through) there.
+  `windows/tests` (what the pipe lets through, a hung host's rests) there.
 - `.github/workflows/windows.yml` builds and tests both on `windows-latest`, stages them with the
   Swift and Visual C++ runtimes and the data, runs `ArasoHost.exe --selftest <version>` and
   `windows/scripts/pipe-test.ps1` (typing through the pipe, and what it must refuse), and leaves

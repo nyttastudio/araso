@@ -12,49 +12,48 @@ void HostConnection::Close() {
     client_ = 0;
 }
 
-bool HostConnection::Connect() {
-    if (pipe_ != INVALID_HANDLE_VALUE) return true;
-    std::wstring name = PipeName();
-    for (int attempt = 0; attempt < 2; attempt++) {
-        pipe_ = CreateFileW(name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
-                            FILE_FLAG_OVERLAPPED, nullptr);
-        if (pipe_ != INVALID_HANDLE_VALUE) break;
-        DWORD error = GetLastError();
-        if (error == ERROR_PIPE_BUSY) {
-            // Every instance busy for a moment: another app's key.
-            if (!WaitNamedPipeW(name.c_str(), 100)) return false;
-            continue;
-        }
-        if (error == ERROR_FILE_NOT_FOUND) LaunchHost();
-        return false;
-    }
-    if (pipe_ == INVALID_HANDLE_VALUE) return false;
-    DWORD mode = PIPE_READMODE_MESSAGE;
-    if (!SetNamedPipeHandleState(pipe_, &mode, nullptr, nullptr)) {
-        Close();
-        return false;
-    }
-    return true;
-}
-
-/// The host starts at sign-in (the installer's Run entry); if it isn't running, start it, at most
-/// every ten seconds. A sandboxed app can't start processes: its keys pass until the host is up.
-void HostConnection::LaunchHost() {
-    DWORD now = GetTickCount();
-    if (lastLaunch_ && now - lastLaunch_ < 10000) return;
-    lastLaunch_ = now;
+/// The host installed with this DLL. The 32-bit and ARM64 ones sit in a subfolder (x86, arm64) of
+/// the install folder.
+static std::wstring HostPath() {
     wchar_t path[MAX_PATH] = L"";
     GetModuleFileNameW(g_instance, path, MAX_PATH);
     std::wstring folder = path;
     size_t slash = folder.find_last_of(L"\\/");
-    if (slash == std::wstring::npos) return;
+    if (slash == std::wstring::npos) return L"";
     folder = folder.substr(0, slash);
-    // The 32-bit DLL sits in a subfolder (x86, arm64) of the install folder.
     std::wstring host = folder + L"\\ArasoHost.exe";
     if (GetFileAttributesW(host.c_str()) == INVALID_FILE_ATTRIBUTES) {
         size_t up = folder.find_last_of(L"\\/");
         if (up != std::wstring::npos) host = folder.substr(0, up) + L"\\ArasoHost.exe";
     }
+    return host;
+}
+
+bool HostConnection::Connect() {
+    if (pipe_ != INVALID_HANDLE_VALUE) return true;
+    std::wstring host = HostPath();
+    for (int attempt = 0; attempt < 2; attempt++) {
+        pipe_ = OpenHostPipe(host);
+        if (pipe_ != INVALID_HANDLE_VALUE) return true;
+        DWORD error = GetLastError();
+        if (error == ERROR_PIPE_BUSY) {
+            // Every instance busy for a moment: another app's key.
+            if (!WaitNamedPipeW(PipeName().c_str(), 100)) return false;
+            continue;
+        }
+        if (error == ERROR_FILE_NOT_FOUND) LaunchHost(host);
+        return false;
+    }
+    return false;
+}
+
+/// The host starts at sign-in (the installer's Run entry); if it isn't running, start it, at most
+/// every ten seconds. A sandboxed app can't start processes: its keys pass until the host is up.
+void HostConnection::LaunchHost(const std::wstring &host) {
+    DWORD now = GetTickCount();
+    if (lastLaunch_ && now - lastLaunch_ < 10000) return;
+    lastLaunch_ = now;
+    if (host.empty()) return;
     std::wstring command = L"\"" + host + L"\" --server";
     STARTUPINFOW startup = {sizeof startup};
     PROCESS_INFORMATION process = {};
@@ -82,17 +81,24 @@ bool HostConnection::Send(const Json &request, Json &response, DWORD timeoutMs) 
 void HostConnection::Attach(const std::wstring &app, HWND window) {
     app_ = app;
     window_ = window;
-    AttachNow();
+    AttachNow(2000);
 }
 
-bool HostConnection::AttachNow() {
+/// A new connection's first request, the one that tells a hung host: the others may time out on one
+/// that is only slow, and are tried again on a new connection at once.
+bool HostConnection::AttachNow(DWORD timeoutMs) {
+    if (!Connect()) return false;
     Json request = Json::object();
     request.set("op", "attach");
     request.set("app", Utf8(app_));
     request.set("window", static_cast<double>(reinterpret_cast<uintptr_t>(window_)));
     request.set("pid", static_cast<double>(GetCurrentProcessId()));
     Json response;
-    if (!Send(request, response, 2000)) return false;
+    if (!Send(request, response, timeoutMs)) {
+        rest_.Failed(GetTickCount64());
+        return false;
+    }
+    rest_.Answered();
     client_ = response["reply"]["client"].asInt();
     return client_ != 0;
 }
@@ -114,7 +120,7 @@ void HostConnection::LendForeground() {
 
 bool HostConnection::Request(Json request, Json &response, DWORD timeoutMs) {
     for (int attempt = 0; attempt < 2; attempt++) {
-        if (!client_ && !AttachNow()) return false;
+        if (!client_ && (rest_.Resting(GetTickCount64()) || !AttachNow(rest_.Doubtful() ? 500 : 1000))) return false;
         request.set("client", client_);
         if (!Send(request, response, timeoutMs)) {
             client_ = 0;

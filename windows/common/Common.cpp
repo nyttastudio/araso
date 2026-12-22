@@ -33,6 +33,72 @@ std::wstring PipeName() {
     return L"\\\\.\\pipe\\Araso." + std::to_wstring(session) + L"." + user;
 }
 
+bool Sandboxed() {
+    HANDLE token = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return false;
+    DWORD contained = 0, size = 0;
+    bool ok = GetTokenInformation(token, TokenIsAppContainer, &contained, sizeof contained, &size);
+    CloseHandle(token);
+    return ok && contained;
+}
+
+namespace {
+
+/// Whether two paths name one file, also through a short name or a junction.
+bool SameFile(const std::wstring &a, const std::wstring &b) {
+    if (lstrcmpiW(a.c_str(), b.c_str()) == 0) return true;
+    BY_HANDLE_FILE_INFORMATION info[2] = {};
+    const std::wstring *paths[2] = {&a, &b};
+    for (int k = 0; k < 2; k++) {
+        HANDLE file = CreateFileW(paths[k]->c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                                  OPEN_EXISTING, 0, nullptr);
+        if (file == INVALID_HANDLE_VALUE) return false;
+        bool ok = GetFileInformationByHandle(file, &info[k]);
+        CloseHandle(file);
+        if (!ok) return false;
+    }
+    return info[0].dwVolumeSerialNumber == info[1].dwVolumeSerialNumber && info[0].nFileIndexHigh == info[1].nFileIndexHigh &&
+           info[0].nFileIndexLow == info[1].nFileIndexLow;
+}
+
+/// Whether the process at the other end of `pipe` is `host`. A sandboxed process may not look at
+/// one outside: there the pipe's own permissions are what keeps other sandboxed apps from serving
+/// it (Server.cpp's PipeSecurity). Anywhere else, one that can't be looked at isn't the host.
+bool ServedBy(HANDLE pipe, const std::wstring &host) {
+    ULONG pid = 0;
+    HANDLE process = nullptr;
+    if (GetNamedPipeServerProcessId(pipe, &pid) && pid) {
+        process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    }
+    wchar_t path[1024] = L"";
+    DWORD size = 1024;
+    bool known = process && QueryFullProcessImageNameW(process, 0, path, &size);
+    if (process) CloseHandle(process);
+    if (known) return SameFile(path, host);
+    return Sandboxed();
+}
+
+}  // namespace
+
+HANDLE OpenHostPipe(const std::wstring &host) {
+    // Not GENERIC_WRITE: it asks for the right to serve the pipe too (FILE_CREATE_PIPE_INSTANCE is
+    // FILE_APPEND_DATA), which a sandboxed app doesn't get. The server may see who connects, not act as them.
+    HANDLE pipe = CreateFileW(PipeName().c_str(), GENERIC_READ | FILE_WRITE_DATA | FILE_WRITE_ATTRIBUTES, 0, nullptr,
+                              OPEN_EXISTING, FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
+    if (pipe == INVALID_HANDLE_VALUE) return pipe;
+    DWORD mode = PIPE_READMODE_MESSAGE, error = 0;
+    if (!SetNamedPipeHandleState(pipe, &mode, nullptr, nullptr)) {
+        error = GetLastError();
+    } else if (!ServedBy(pipe, host)) {
+        Log("the pipe isn't served by the host");
+        error = ERROR_ACCESS_DENIED;
+    }
+    if (!error) return pipe;
+    CloseHandle(pipe);
+    SetLastError(error);
+    return INVALID_HANDLE_VALUE;
+}
+
 namespace {
 
 bool Wait(HANDLE pipe, OVERLAPPED &overlapped, DWORD &transferred, DWORD timeoutMs, bool &moreData) {

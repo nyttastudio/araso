@@ -8,6 +8,7 @@
 //                                which DLL came: on ARM64 Windows, the forwarder's x64 build here
 //   --appcontainer-test          start this exe in an AppContainer (as a Store app runs) and exit 0
 //                                when that copy reached the host's pipe and attached (--attach-test)
+//   --low-integrity-test         the same at low integrity, as a browser's older sandbox runs
 #include "../common/Common.h"
 #include "Bridge.h"
 #include "Server.h"
@@ -151,14 +152,28 @@ int LoadTextService() {
     return SUCCEEDED(hr) ? 0 : 1;
 }
 
+/// Whether this process may serve a pipe of the host's name, made as the host makes its own.
+bool CanServe() {
+    HANDLE pipe = CreateNamedPipeW(PipeName().c_str(), PIPE_ACCESS_DUPLEX,
+                                   PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+                                   PIPE_UNLIMITED_INSTANCES, 64 * 1024, 64 * 1024, 0, nullptr);
+    if (pipe == INVALID_HANDLE_VALUE) return false;
+    CloseHandle(pipe);
+    return true;
+}
+
 /// What a text service does first: open the host's pipe and attach. Exit 0 when it got a client id
-/// and the host then refused it the settings, which are not a text service's to ask for.
+/// and the host then refused it the settings, which are not a text service's to ask for. In a sandbox
+/// it must not be able to serve the pipe itself, either (5).
 int AttachTest() {
-    HANDLE pipe = CreateFileW(PipeName().c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
-                              FILE_FLAG_OVERLAPPED, nullptr);
+    wchar_t self[MAX_PATH] = L"";
+    GetModuleFileNameW(nullptr, self, MAX_PATH);
+    HANDLE pipe = OpenHostPipe(self);
     if (pipe == INVALID_HANDLE_VALUE) return 10 + static_cast<int>(GetLastError() % 100);
-    DWORD mode = PIPE_READMODE_MESSAGE;
-    SetNamedPipeHandleState(pipe, &mode, nullptr, nullptr);
+    if (Sandboxed() && CanServe()) {
+        CloseHandle(pipe);
+        return 5;
+    }
     std::string answer;
     bool ok = Transact(pipe, R"({"op":"attach","app":"appcontainer-test.exe","window":0,"pid":0})", answer, 5000);
     std::string settings;
@@ -179,6 +194,8 @@ int AppContainerTest() {
     PSID sid = nullptr;
     const wchar_t *name = L"Araso.PipeTest";
     if (!create || !derive) return 20;
+    // Out here it can be served: that the sandboxed copy can't is the pipe's permissions, nothing else.
+    if (!CanServe()) return 23;
     if (FAILED(create(name, L"Araso pipe test", L"Araso pipe test", nullptr, 0, &sid)) && FAILED(derive(name, &sid))) return 21;
 
     SECURITY_CAPABILITIES capabilities = {};
@@ -211,6 +228,40 @@ int AppContainerTest() {
     return static_cast<int>(code);
 }
 
+/// Starts this exe with --attach-test at low integrity: not in an AppContainer, so it has to be able
+/// to see that the host is what serves the pipe (OpenHostPipe).
+int LowIntegrityTest() {
+    HANDLE own = nullptr, low = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_ADJUST_DEFAULT | TOKEN_ASSIGN_PRIMARY, &own)) return 20;
+    BOOL ok = DuplicateTokenEx(own, 0, nullptr, SecurityImpersonation, TokenPrimary, &low);
+    CloseHandle(own);
+    if (!ok) return 21;
+    BYTE sid[SECURITY_MAX_SID_SIZE];
+    DWORD size = sizeof sid, code = 22;
+    TOKEN_MANDATORY_LABEL label = {};
+    label.Label.Attributes = SE_GROUP_INTEGRITY;
+    label.Label.Sid = sid;
+    if (CreateWellKnownSid(WinLowLabelSid, nullptr, sid, &size) &&
+        SetTokenInformation(low, TokenIntegrityLevel, &label, sizeof label + size)) {
+        wchar_t exe[MAX_PATH] = L"";
+        GetModuleFileNameW(nullptr, exe, MAX_PATH);
+        std::wstring command = L"\"" + std::wstring(exe) + L"\" --attach-test";
+        STARTUPINFOW startup = {sizeof startup};
+        PROCESS_INFORMATION process = {};
+        if (CreateProcessAsUserW(low, exe, command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &process)) {
+            WaitForSingleObject(process.hProcess, 15000);
+            GetExitCodeProcess(process.hProcess, &code);
+            CloseHandle(process.hThread);
+            CloseHandle(process.hProcess);
+        } else {
+            code = 100 + GetLastError() % 100;
+        }
+    }
+    CloseHandle(low);
+    Log("low integrity test: %s (%lu)", code == 0 ? "attached" : "FAILED", static_cast<unsigned long>(code));
+    return static_cast<int>(code);
+}
+
 }  // namespace
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
@@ -221,6 +272,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
     if (Has(args, L"--load-text-service")) return LoadTextService();
     if (Has(args, L"--attach-test")) return AttachTest();
     if (Has(args, L"--appcontainer-test")) return AppContainerTest();
+    if (Has(args, L"--low-integrity-test")) return LowIntegrityTest();
 
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     INITCOMMONCONTROLSEX controls = {sizeof controls, ICC_STANDARD_CLASSES | ICC_LISTVIEW_CLASSES | ICC_TAB_CLASSES |

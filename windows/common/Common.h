@@ -21,6 +21,14 @@ std::string Utf8(const wchar_t *wide, size_t length);
 /// The host's pipe, one per user session: `\\.\pipe\Araso.<session>.<user>`.
 std::wstring PipeName();
 
+/// Opens the host's pipe, in message mode; INVALID_HANDLE_VALUE (and GetLastError) when it can't be,
+/// or when what serves it isn't `host`, the full path of the ArasoHost.exe beside this copy: another
+/// process may make a pipe of that name, and would be sent what is typed.
+HANDLE OpenHostPipe(const std::wstring &host);
+
+/// Whether this process runs in an AppContainer, as a Store app does.
+bool Sandboxed();
+
 /// The window message the host posts to a text service's message-only window when it has edits
 /// waiting for it (a click in the candidate window, a vim mode change), and the host's own
 /// window class, which the settings window finds to say the files changed.

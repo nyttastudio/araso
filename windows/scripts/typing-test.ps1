@@ -199,6 +199,10 @@ if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") {
 $container = Start-Process -FilePath "$folder\ArasoHost.exe" -ArgumentList "--appcontainer-test" -Wait -PassThru
 Write-Host "AppContainer: $(if ($container.ExitCode -eq 0) { 'attached to the host' } else { "FAILED ($($container.ExitCode))" })"
 $created += $container.ExitCode -eq 0
+# A low-integrity app: it must see that the host is what serves the pipe.
+$low = Start-Process -FilePath "$folder\ArasoHost.exe" -ArgumentList "--low-integrity-test" -Wait -PassThru
+Write-Host "low integrity: $(if ($low.ExitCode -eq 0) { 'attached to the host' } else { "FAILED ($($low.ExitCode))" })"
+$created += $low.ExitCode -eq 0
 
 # Letters' scan codes on a US keyboard.
 $scans = @{}

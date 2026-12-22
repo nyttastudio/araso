@@ -4,6 +4,7 @@
 
 #include "../common/Common.h"
 #include "../common/Json.h"
+#include "HostRest.h"
 
 namespace araso {
 
@@ -19,7 +20,8 @@ public:
     void Detach();
 
     /// Sends `request` with this client's id; the answer, or false when the host can't be reached
-    /// (after one reconnect: a host that restarted gives new client ids).
+    /// (after one reconnect: a host that restarted gives new client ids). One that hangs is left alone
+    /// for a while, false at once meanwhile (HostRest.h).
     bool Request(Json request, Json &response, DWORD timeoutMs = 1500);
 
     /// Lets the host bring a window forward (the settings window): it runs in the background, so
@@ -35,12 +37,13 @@ private:
     std::wstring app_;
     HWND window_ = nullptr;
     DWORD lastLaunch_ = 0;
+    HostRest rest_;
 
     bool Connect();
     void Close();
-    bool AttachNow();
+    bool AttachNow(DWORD timeoutMs);
     bool Send(const Json &request, Json &response, DWORD timeoutMs);
-    void LaunchHost();
+    void LaunchHost(const std::wstring &host);
 };
 
 }  // namespace araso

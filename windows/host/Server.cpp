@@ -42,6 +42,11 @@ RECT RectFrom(const Json &value, bool &ok) {
 
 /// Who may open the pipe: this user, apps in sandboxes (AppContainers) and low-integrity apps such
 /// as browsers' renderers, so typing works in Store apps too. What they may ask is PipeGate.h's.
+/// Sandboxed apps may only read and write it: with GA, or GW, they could serve a pipe of this name too
+/// (FILE_CREATE_PIPE_INSTANCE) and be sent what is typed in other apps. Any other process of this user
+/// still could, a low-integrity one too, so a text service checks who serves it (OpenHostPipe).
+/// Not FILE_FLAG_FIRST_PIPE_INSTANCE: a name stays while an app holds its end of a host that went
+/// away, and the host started again couldn't serve until each of them let go.
 SECURITY_ATTRIBUTES *PipeSecurity() {
     static SECURITY_ATTRIBUTES attributes = {sizeof attributes, nullptr, FALSE};
     if (attributes.lpSecurityDescriptor) return &attributes;
@@ -59,7 +64,9 @@ SECURITY_ATTRIBUTES *PipeSecurity() {
         }
         CloseHandle(token);
     }
-    std::wstring sddl = L"D:(A;;GA;;;" + user + L")(A;;GA;;;SY)(A;;GA;;;AC)(A;;GA;;;S-1-15-2-2)S:(ML;;NW;;;LW)";
+    // 0x12018b: FILE_GENERIC_READ | FILE_WRITE_DATA | FILE_WRITE_ATTRIBUTES, what OpenHostPipe asks for.
+    static_assert((FILE_GENERIC_READ | FILE_WRITE_DATA | FILE_WRITE_ATTRIBUTES) == 0x12018b, "the sandboxed apps' rights");
+    std::wstring sddl = L"D:(A;;GA;;;" + user + L")(A;;GA;;;SY)(A;;0x12018b;;;AC)(A;;0x12018b;;;S-1-15-2-2)S:(ML;;NW;;;LW)";
     PSECURITY_DESCRIPTOR descriptor = nullptr;
     if (ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(), SDDL_REVISION_1, &descriptor, nullptr)) {
         attributes.lpSecurityDescriptor = descriptor;

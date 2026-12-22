@@ -27,6 +27,8 @@ echo "tests (this machine)"
 "$out/pipe-gate-tests"
 "${CXX:-c++}" -std=c++17 -O1 -Wall -Wextra -o "$out/json-tests" tests/JsonTests.cpp common/Json.cpp
 "$out/json-tests"
+"${CXX:-c++}" -std=c++17 -O1 -Wall -Wextra -o "$out/host-rest-tests" tests/HostRestTests.cpp
+"$out/host-rest-tests"
 
 if [ ! -f host/Main.cpp ]; then echo "ok: $out (no host yet)"; exit 0; fi
 echo "host ($target)"
