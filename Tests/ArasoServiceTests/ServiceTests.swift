@@ -1326,4 +1326,21 @@ final class Harness {
         defer { araso_free(bad) }
         #expect(String(cString: bad).contains("bad request"))
     }
+
+    /// A field without character positions, as `TextService::Snapshot` sends one: the third word
+    /// took the host down, and with it typing in every app.
+    @Test func aFieldWithoutPositionsKeepsTyping() throws {
+        let harness = try Harness()
+        var typed = ""
+        for ch in "hello world dkssud " {
+            var request = ServiceRequest(op: .key, client: harness.client, key: Keys.key(ch))
+            request.context = TextContext(selection: [-1, 0])
+            request.claimed = true
+            typed += harness.runtime.handle(request).reply.ops.filter { $0.kind == .insert }.map(\.text).joined()
+        }
+        var tap = ServiceRequest(op: .key, client: harness.client, key: Keys.shiftEscape)
+        tap.context = TextContext(selection: [-1, 0])
+        #expect(harness.runtime.handle(tap).reply.ops.isEmpty)
+        #expect(typed == "hello world 안녕 ")
+    }
 }

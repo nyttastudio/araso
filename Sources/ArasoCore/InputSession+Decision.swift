@@ -503,7 +503,7 @@ extension InputSession {
     func cycle(_ commit: Committed, client: TextClient) -> Committed? {
         let range = NSRange(location: commit.location, length: (commit.text as NSString).length)
         let cursor = client.selectedRange()
-        guard cursor.location != NSNotFound, cursor.length == 0, cursor.location == NSMaxRange(range),
+        guard isCaret(cursor, rightAfter: range),
               client.text(in: range) == commit.text else { return nil }
 
         let language = commit.kanaFirst ? commit.language
@@ -548,6 +548,8 @@ extension InputSession {
             for i in recent.indices where i > line.index { recent[i] = recent[i].moved(by: delta) }
             return
         }
+        // A field that doesn't say where the word is: it can't be found again to fix.
+        guard commit.location != NSNotFound else { return }
         forgetRecent(from: commit.location) // what was there or after it has moved (typed over, typed before)
         recent.append(commit)
         if recent.count > Self.recentLimit { recent.removeFirst(recent.count - Self.recentLimit) }

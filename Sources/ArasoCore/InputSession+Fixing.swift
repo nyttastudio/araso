@@ -325,7 +325,7 @@ extension InputSession {
         let range = NSRange(location: commit.location, length: utf16(commit.text))
         guard conversion == nil, commit.inLine == nil, !capsWord, client.marksAnywhere,
               client.insertsRightAfterAnInsert || afterCaretMove,
-              caret.location == NSMaxRange(range), caret.length == 0, client.text(in: range) == commit.text
+              isCaret(caret, rightAfter: range), client.text(in: range) == commit.text
         else { return false }
         let piece = Fixing.Piece(keys: commit.keys, decided: commit.decided, language: commit.language,
                                  text: String(commit.text.dropLast(commit.boundary.count)), boundary: commit.boundary,
@@ -375,7 +375,7 @@ extension InputSession {
         let caret = client.selectedRange()
         let range = NSRange(location: commit.location, length: utf16(commit.text))
         guard conversion == nil, commit.inLine == nil, !capsWord, client.marksAnywhere, !client.insertsRightAfterAnInsert,
-              caret.location == NSMaxRange(range), caret.length == 0, client.text(in: range) == commit.text
+              isCaret(caret, rightAfter: range), client.text(in: range) == commit.text
         else { return false }
         finalize(Committed(keys: commit.keys, decided: commit.decided, committedAs: commit.language,
                            language: commit.language, text: commit.text, boundary: commit.boundary,
@@ -416,7 +416,7 @@ extension InputSession {
         guard let commit = lastCommit else { return false }
         // A word switched in the line too: `switchInPlace` puts the caret at its end first.
         let caret = client.selectedRange()
-        return caret.length == 0 && caret.location == commit.location + utf16(commit.text)
+        return isCaret(caret, rightAfter: NSRange(location: commit.location, length: utf16(commit.text)))
     }
 
     func stepReadings(_ listed: Readings, down: Bool, _ client: TextClient) -> Bool {
@@ -1108,6 +1108,14 @@ extension InputSession {
 
     /// The text's length in the field's UTF-16 range units.
     func utf16(_ text: String) -> Int { (text as NSString).length }
+
+    /// Whether nothing is selected and the caret is where `range` ends. False where either place isn't
+    /// known (NSNotFound, Int.max: a field that doesn't say, `[-1, 0]` from Windows' text service),
+    /// asked before anything is added to it: that overflows, and `NSMaxRange` traps on it off macOS.
+    func isCaret(_ caret: NSRange, rightAfter range: NSRange) -> Bool {
+        caret.location != NSNotFound && range.location != NSNotFound && caret.length == 0
+            && caret.location == NSMaxRange(range)
+    }
 
     /// The words of the line that reach `location` or past it changed place or went: forgotten.
     func forgetRecent(from location: Int) {

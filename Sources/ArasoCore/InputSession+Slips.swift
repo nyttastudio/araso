@@ -28,7 +28,7 @@ extension InputSession {
     func undoFix(_ commit: Committed, client: TextClient) -> Committed? {
         let range = NSRange(location: commit.location, length: utf16(commit.text))
         let caret = client.selectedRange()
-        guard caret.location == NSMaxRange(range), caret.length == 0, client.text(in: range) == commit.text else { return nil }
+        guard isCaret(caret, rightAfter: range), client.text(in: range) == commit.text else { return nil }
         let language = commit.decided
         let text = committedReading(commit.keys, as: language) + commit.boundary(in: language)
         client.insertText(text, replacing: range)
@@ -133,7 +133,7 @@ extension InputSession {
         let range = NSRange(location: current.location, length: utf16(current.text))
         let marked = client.markedRange(), isMarked = state.marked && marked.location != NSNotFound && marked.length > 0
         let caret = client.selectedRange()
-        guard isMarked || (caret.location == NSMaxRange(range) && caret.length == 0 && client.text(in: range) == current.text) else {
+        guard isMarked || (isCaret(caret, rightAfter: range) && client.text(in: range) == current.text) else {
             guessing = nil
             return
         }
