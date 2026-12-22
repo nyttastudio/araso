@@ -172,6 +172,14 @@ public struct KoreanModel: Sendable {
         return nouns
     }()
 
+    /// Reads the word lists and what is made from them, which otherwise waits for the first word that
+    /// asks: half a second in the middle of a key for the first Korean word after a start, and
+    /// again for the first one in no list. From any thread: a key typed meanwhile waits for the rest.
+    public static func loadLists() {
+        _ = (counts, vocabulary, rareVocabulary, corpusWords, loanwords)
+        _ = (stems, oneSyllableNouns, listSyllables, rareListSyllables)
+    }
+
     private static let vocabulary = Set(vocabularyCounts.filter { $0.count >= commonCount }.map(\.word))
     private static let rareVocabulary = Set(vocabularyCounts.filter { $0.count < commonCount }.map(\.word))
 

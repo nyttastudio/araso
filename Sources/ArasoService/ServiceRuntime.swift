@@ -135,6 +135,7 @@ public final class ServiceRuntime {
     /// reaches only when typed through (the first Korean word took over a second, past the text
     /// service's wait).
     public func warmUp() {
+        KoreanModel.loadLists()
         _ = engine.decide("warmup", context: DecisionContext())
         _ = converter?.candidates(for: "あ")
         let session = makeSession()

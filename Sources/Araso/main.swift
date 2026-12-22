@@ -126,7 +126,9 @@ guard let server = IMKServer(name: connectionName, bundleIdentifier: Bundle.main
     fatalError("Araso: could not start IMKServer '\(connectionName)'. Run from the installed .app bundle.")
 }
 
-// Build the language models (and load the Japanese dictionary) before the first keystroke.
+// Build the language models (and load the Japanese dictionary) before the first keystroke. The Korean
+// lists beside the main thread, which answers apps meanwhile.
+DispatchQueue.global(qos: .userInitiated).async { KoreanModel.loadLists() }
 MainActor.assumeIsolated {
     _ = Runtime.shared.engine.decide("warmup", context: DecisionContext())
     _ = Runtime.shared.converter?.candidates(for: "あ")
