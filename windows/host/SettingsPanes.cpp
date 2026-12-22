@@ -13,12 +13,23 @@ namespace settings {
 
 namespace {
 
-const char *kLatinLayouts[] = {"qwerty", "colemak", "colemakDH"};
-const wchar_t *kLatinNames[] = {L"QWERTY", L"Colemak", L"Colemak-DH"};
+const char *kLatinLayouts[] = {"qwerty", "colemak", "colemakDH", "norwegian"};
+const wchar_t *kLatinNames[] = {L"QWERTY", L"Colemak", L"Colemak-DH", L"Norsk (QWERTY + æøå)"};
+const int kLatinCount = 4;
+/// Romaji has no use for Norsk's æ ø å: the first three only.
+const int kRomajiCount = 3;
 
 int LatinIndex(const std::string &layout) {
-    for (int k = 0; k < 3; k++) if (layout == kLatinLayouts[k]) return k;
+    for (int k = 0; k < kLatinCount; k++) if (layout == kLatinLayouts[k]) return k;
     return 0;
+}
+
+/// Norwegian in settings.json's latinLanguages (English is always in it).
+bool NorwegianOn(const Json &settings) {
+    for (const Json &item : settings["latinLanguages"].items()) {
+        if (item.isString() && item.asString() == "norwegian") return true;
+    }
+    return false;
 }
 
 const char *kKoreanLayouts[] = {"dubeolsik", "sebeolsikFinal", "sebeolsik390"};
@@ -62,6 +73,20 @@ void BuildLanguages() {
     g.y += S(28);
     Check(L("Japanese"), japanese, true, [](bool on) { ChangeSettings([on](Json &s) { s.set("japanese", on); }); });
     Note(L("Type Japanese with romaji; Space converts to kanji."), S(20));
+    // A language, not a layout: æ ø å need the Norsk layout, chosen below, and the note says so
+    // instead of switching it.
+    bool norwegian = NorwegianOn(settings);
+    Check(L("Norwegian"), norwegian, true, [](bool on) {
+        ChangeSettings([on](Json &s) {
+            Json languages = Json::array();
+            languages.push(Json("english"));
+            if (on) languages.push(Json("norwegian"));
+            s.set("latinLanguages", languages);
+        });
+    });
+    Note(norwegian && LatinIndex(settings["latinLayout"].asString()) != 3
+             ? L("æ ø å are typed on the Norsk layout: pick it under Layouts.")
+             : L("Norwegian words stay as typed next to English."), S(20));
 
     Heading(L("Layouts"));
     Combo(L("Hangul"), {L("2-set"), L("3-set final"), L("3-set 390")}, KoreanIndex(settings["koreanLayout"].asString()),
@@ -71,11 +96,12 @@ void BuildLanguages() {
     Note(koreanUsed ? L("3-set types jamo on the digit and symbol keys too; a number on its own stays a number.")
                     : L("Used with Korean on."), S(160));
     int latin = LatinIndex(settings["latinLayout"].asString());
-    Combo(L("English letters"), {kLatinNames[0], kLatinNames[1], kLatinNames[2]}, latin, true, [](int index) {
+    Combo(L("English letters"), {kLatinNames[0], kLatinNames[1], kLatinNames[2], kLatinNames[3]}, latin, true, [](int index) {
         ChangeSettings([index](Json &s) { s.set("latinLayout", kLatinLayouts[std::max(0, index)]); });
     });
     const Json &romaji = settings["japaneseLayout"];
     int romajiIndex = romaji.isString() ? LatinIndex(romaji.asString()) + 1 : 0;
+    if (romajiIndex > kRomajiCount) romajiIndex = 0;  // Norsk isn't a romaji layout
     Combo(L("Romaji"), {L("Same as English (%@)", {kLatinNames[latin]}), kLatinNames[0], kLatinNames[1], kLatinNames[2]},
           romajiIndex, japaneseUsed, [](int index) {
               ChangeSettings([index](Json &s) {

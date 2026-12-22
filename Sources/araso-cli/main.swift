@@ -11,10 +11,18 @@ import Foundation
 // ARASO_LAYOUT=colemak (or colemakDH): keys are that layout's letters, as settings.json's latinLayout.
 // ARASO_KOREAN_LAYOUT=sebeolsikFinal or sebeolsik390: Korean is read as 3-set, as settings.json's koreanLayout.
 // ARASO_JAPANESE_LAYOUT=qwerty (or colemak, colemakDH): romaji's own layout, as japaneseLayout.
+// ARASO_LATIN_LANGUAGES=english,norwegian (or ARASO_NORWEGIAN=1): Norwegian words count on the Latin
+// side, as settings.json's latinLanguages.
 
 var args = Array(CommandLine.arguments.dropFirst())
 if let name = ProcessInfo.processInfo.environment["ARASO_LAYOUT"], let layout = LatinLayout(rawValue: name) {
     LatinLayout.active = layout
+}
+if let list = ProcessInfo.processInfo.environment["ARASO_LATIN_LANGUAGES"] {
+    EnglishModel.languages = Set(LatinLanguage.list(from: list.split(separator: ",").map(String.init)))
+}
+if ProcessInfo.processInfo.environment["ARASO_NORWEGIAN"] == "1" {
+    EnglishModel.languages.insert(.norwegian)
 }
 // ARASO_Z_SYMBOLS=1: the z keys type marks (zl →, z. …), as settings.json's zSymbols.
 RomajiComposer.zSymbols = ProcessInfo.processInfo.environment["ARASO_Z_SYMBOLS"] == "1"

@@ -1239,6 +1239,21 @@ final class Harness {
         }
     }
 
+    @Test func norskAltTypesTheDisplacedSymbols() {
+        LatinLayout.$override.withValue(.norwegian) {
+            #expect(KeyMapper.sessionKey(WindowsKey(vk: 0xBA, scan: 0x27), policy: .standard) == .letter("ø"))
+            #expect(KeyMapper.sessionKey(WindowsKey(vk: 0xBA, scan: 0x27, alt: true), policy: .standard) == .printable(";"))
+            #expect(KeyMapper.sessionKey(WindowsKey(vk: 0xBA, scan: 0x27, shift: true, alt: true), policy: .standard) == .printable(":"))
+            #expect(KeyMapper.sessionKey(WindowsKey(vk: 0xDE, scan: 0x28, alt: true), policy: .standard) == .printable("'"))
+            #expect(KeyMapper.sessionKey(WindowsKey(vk: 0xDB, scan: 0x1A, shift: true, alt: true), policy: .standard) == .printable("{"))
+            // Alt on another key stays a shortcut, and Ctrl+Alt (AltGr) is no ⌥ symbol.
+            #expect(KeyMapper.sessionKey(WindowsKey(vk: 0x41, scan: 0x1E, alt: true), policy: .standard) == .other)
+            #expect(KeyMapper.displacedSymbol(WindowsKey(vk: 0xBA, scan: 0x27, ctrl: true, alt: true)) == nil)
+        }
+        // On QWERTY the key types ; itself, and Alt with it is the app's.
+        #expect(KeyMapper.sessionKey(WindowsKey(vk: 0xBA, scan: 0x27, alt: true), policy: .standard) == .other)
+    }
+
     @Test func symbolsAndDigitsAreUSKeys() {
         #expect(KeyMapper.sessionKey(WindowsKey(vk: 0x31, scan: 0x02), policy: .standard) == .printable("1"))
         #expect(KeyMapper.sessionKey(WindowsKey(vk: 0x31, scan: 0x02, shift: true), policy: .standard) == .printable("!"))
@@ -1342,5 +1357,44 @@ final class Harness {
         tap.context = TextContext(selection: [-1, 0])
         #expect(harness.runtime.handle(tap).reply.ops.isEmpty)
         #expect(typed == "hello world 안녕 ")
+    }
+}
+
+/// Alt on the Norsk ø æ å keys types ; : ' " [ { in the field, where the app would take Alt and
+/// the key as a shortcut: in an empty field, after a word, and as fcitx5 sends keys (no `test`).
+@MainActor @Suite struct NorskSymbolTests {
+    static let altSemicolon = WindowsKey(vk: 0xBA, scan: 0x27, alt: true)
+    static let altColon = WindowsKey(vk: 0xBA, scan: 0x27, shift: true, alt: true)
+    static let altQuote = WindowsKey(vk: 0xDE, scan: 0x28, alt: true)
+
+    @Test func emptyFieldGetsTheSymbol() throws {
+        try LatinLayout.$override.withValue(.norwegian) {
+            let h = try Harness()
+            #expect(h.pressTested(Self.altSemicolon))
+            #expect(h.document.text == ";")
+        }
+    }
+
+    @Test func afterAWordTheSymbolFollowsIt() throws {
+        try LatinLayout.$override.withValue(.norwegian) {
+            let h = try Harness()
+            h.type("https")
+            #expect(h.pressTested(Self.altColon))
+            #expect(h.document.text.hasPrefix("https:"))
+            let d = try Harness()
+            d.type("don")
+            #expect(d.pressTested(Self.altQuote))
+            d.type("t ")
+            #expect(d.document.text == "don't ")
+        }
+    }
+
+    @Test func fcitxKeyWithoutTestIsTypedToo() throws {
+        try LatinLayout.$override.withValue(.norwegian) {
+            let h = try Harness(platform: "linux")
+            h.document.fcitx = true
+            #expect(h.press(Self.altSemicolon))
+            #expect(h.document.text == ";")
+        }
     }
 }
