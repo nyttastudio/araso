@@ -2,7 +2,9 @@
 
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
+#include <limits>
+#include <locale>
+#include <sstream>
 
 namespace araso {
 
@@ -163,11 +165,35 @@ private:
         if (literal("true")) { out = Json(true); return true; }
         if (literal("false")) { out = Json(false); return true; }
         if (literal("null")) { out = Json(); return true; }
-        const char *start = s_.c_str() + i_;
-        char *end = nullptr;
-        double number = std::strtod(start, &end);
-        if (end == start) return false;
-        i_ += static_cast<size_t>(end - start);
+        return number(out);
+    }
+
+    bool digits() {
+        size_t start = i_;
+        while (i_ < s_.size() && s_[i_] >= '0' && s_[i_] <= '9') i_++;
+        return i_ > start;
+    }
+
+    /// Read in the classic locale, not strtod: that follows LC_NUMERIC, which Qt and fcitx5 set from
+    /// the user's, and where the decimal point is a comma (de_DE) 0.97 didn't parse, and the settings
+    /// window took the settings for empty.
+    bool number(Json &out) {
+        size_t start = i_;
+        if (s_[i_] == '-') i_++;
+        if (!digits()) return false;
+        if (i_ < s_.size() && s_[i_] == '.') {
+            i_++;
+            if (!digits()) return false;
+        }
+        if (i_ < s_.size() && (s_[i_] == 'e' || s_[i_] == 'E')) {
+            i_++;
+            if (i_ < s_.size() && (s_[i_] == '+' || s_[i_] == '-')) i_++;
+            if (!digits()) return false;
+        }
+        std::istringstream in(s_.substr(start, i_ - start));
+        in.imbue(std::locale::classic());
+        double number = 0;
+        in >> number; // too large or small for a double: the nearest there is
         out = Json(number);
         return true;
     }
@@ -236,7 +262,13 @@ void Json::write(std::string &out) const {
         if (std::isfinite(number_) && number_ == std::floor(number_) && std::fabs(number_) < 1e15) {
             std::snprintf(buffer, sizeof buffer, "%lld", static_cast<long long>(number_));
         } else if (std::isfinite(number_)) {
-            std::snprintf(buffer, sizeof buffer, "%.17g", number_);
+            // Not snprintf's %.17g, which writes the locale's decimal point (`Parser::number`).
+            std::ostringstream text;
+            text.imbue(std::locale::classic());
+            text.precision(std::numeric_limits<double>::max_digits10);
+            text << number_;
+            out += text.str();
+            break;
         } else {
             std::snprintf(buffer, sizeof buffer, "0");
         }

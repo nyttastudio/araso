@@ -251,6 +251,8 @@ jobs:
       - uses: mlugg/setup-zig@v2
         with:
           version: 0.15.2
+      # windows/tests/JsonTests.cpp reads and writes numbers where the decimal point is a comma.
+      - run: sudo locale-gen de_DE.UTF-8
       - run: windows/scripts/check-cross.sh x86_64
       - run: windows/scripts/check-cross.sh x86
       - run: windows/scripts/check-cross.sh aarch64

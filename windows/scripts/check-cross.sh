@@ -25,6 +25,8 @@ zig c++ -target "$target" $flags -shared -o "$out/ArasoTip.dll" \
 echo "tests (this machine)"
 "${CXX:-c++}" -std=c++17 -O1 -Wall -Wextra -o "$out/pipe-gate-tests" tests/PipeGateTests.cpp host/PipeGate.cpp common/Json.cpp
 "$out/pipe-gate-tests"
+"${CXX:-c++}" -std=c++17 -O1 -Wall -Wextra -o "$out/json-tests" tests/JsonTests.cpp common/Json.cpp
+"$out/json-tests"
 
 if [ ! -f host/Main.cpp ]; then echo "ok: $out (no host yet)"; exit 0; fi
 echo "host ($target)"
