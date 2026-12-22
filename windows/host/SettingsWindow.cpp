@@ -164,13 +164,21 @@ LRESULT CALLBACK ContentProc(HWND window, UINT message, WPARAM wParam, LPARAM lP
     switch (message) {
     case WM_COMMAND: {
         auto found = g.commands.find(LOWORD(wParam));
-        if (found != g.commands.end()) found->second(reinterpret_cast<HWND>(lParam), HIWORD(wParam));
+        if (found != g.commands.end()) {
+            // A copy: the pane may be built again while it runs (a question it asks is open, and the
+            // input menu changed the files), and that drops the one in the map.
+            auto command = found->second;
+            command(reinterpret_cast<HWND>(lParam), HIWORD(wParam));
+        }
         return 0;
     }
     case WM_NOTIFY: {
         auto *header = reinterpret_cast<NMHDR *>(lParam);
         auto found = g.notifies.find(static_cast<int>(header->idFrom));
-        if (found != g.notifies.end()) found->second(header);
+        if (found != g.notifies.end()) {
+            auto notify = found->second; // as above
+            notify(header);
+        }
         return 0;
     }
     case WM_SIZE:
