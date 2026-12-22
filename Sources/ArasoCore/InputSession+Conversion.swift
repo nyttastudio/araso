@@ -290,9 +290,22 @@ extension InputSession {
         let letters = String(reading.dropFirst(kana.count))
         // What Delete left on screen goes in as shown; nothing was chosen to learn.
         if isLive, let kept = keptOnScreen(kana) { return kept + letters }
-        guard isLive, let converter, !kana.isEmpty, let candidate = liveCandidate(for: kana) else { return reading }
-        converter.learn(candidate, for: kana)
+        guard isLive, !kana.isEmpty, let candidate = liveCandidate(for: kana) else { return reading }
+        learnConversion(candidate, for: kana)
         return candidate.text + letters
+    }
+
+    /// The converter learns a candidate that went in. Not a text replacement's phrase: it would stay a
+    /// candidate, written in plain text, after the user takes the replacement away.
+    func learnConversion(_ candidate: ConversionCandidate, for kana: String) {
+        guard !candidate.isReplacement else { return }
+        converter?.learn(candidate, for: kana)
+    }
+
+    /// Puts `text` in place of the marked text. An empty insert never reaches a macOS text view, which
+    /// would keep the marked text (`TextClient.dropsEmptyInserts`): it is cleared instead.
+    private func replaceMarked(with text: String, _ client: TextClient) {
+        if text.isEmpty { client.setMarkedText("") } else { client.insertText(text, replacing: nil) }
     }
 
     func startConversion(_ client: TextClient) {
@@ -328,7 +341,11 @@ extension InputSession {
         if let phrases = replacements[kana], !phrases.isEmpty {
             // Text replacements come first, or right after the live candidate already on screen.
             let at = live.flatMap { candidates.firstIndex(of: $0) }.map { $0 + 1 } ?? 0
-            let added = phrases.map { ConversionCandidate(text: $0, kanaCount: kana.count) }
+            let added = phrases.map {
+                var phrase = ConversionCandidate(text: $0, kanaCount: kana.count)
+                phrase.isReplacement = true
+                return phrase
+            }
             candidates = Array(candidates[..<at]).filter { !phrases.contains($0.text) } + added
                 + candidates[at...].filter { !phrases.contains($0.text) }
         }
@@ -507,7 +524,7 @@ extension InputSession {
             // character (変換 → 変), as in macOS's Japanese input.
             if key == .delete, !liveConversion {
                 let text = String(conversion.display.dropLast())
-                client.insertText(text, replacing: nil)
+                replaceMarked(with: text, client)
                 noteRun(text)
                 noteBrackets(in: text)
                 if !text.isEmpty || conversion.committedClause { pushSentenceLanguage(.japanese) }
@@ -525,7 +542,7 @@ extension InputSession {
             // phrase with English in it was committed it may not; keep the kana rather than lose it.
             guard JapaneseSegmenter.reading(of: conversion.keys, segmenter: segmenter) == kana else {
                 let text = key == .delete ? String(kana.dropLast()) : kana
-                client.insertText(text, replacing: nil)
+                replaceMarked(with: text, client)
                 noteRun(text)
                 if !text.isEmpty || conversion.committedClause { pushSentenceLanguage(.japanese) }
                 return true
@@ -568,9 +585,9 @@ extension InputSession {
     /// keeps converting the rest.
     func commitCandidate(client: TextClient) {
         if let conversion, conversion.language != .japanese { return commitPhrase(client: client) }
-        guard let conversion, let converter else { return }
+        guard let conversion, converter != nil else { return }
         let candidate = conversion.current
-        converter.learn(candidate, for: conversion.kana)
+        learnConversion(candidate, for: conversion.kana)
         client.insertText(candidate.text, replacing: nil)
         noteRun(candidate.text)
         noteBrackets(in: candidate.text)

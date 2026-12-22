@@ -1079,7 +1079,7 @@ public final class InputSession {
             client?.insertText(conversion.display, replacing: nil)
             noteRun(conversion.display)
             noteBrackets(in: conversion.display)
-            converter?.learn(conversion.current, for: conversion.kana)
+            learnConversion(conversion.current, for: conversion.kana)
             self.conversion = nil
             keys = ""
             pushSentenceLanguage(.japanese)

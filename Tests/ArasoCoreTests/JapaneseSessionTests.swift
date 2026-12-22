@@ -366,6 +366,36 @@ import Testing
         #expect(field.text == "きった")
     }
 
+    /// One character less its last is nothing: the marked text is cleared, since an empty insert
+    /// never reaches a macOS text view and left the kanji there.
+    @Test func deleteOnAOneCharacterConversionTakesItAway() {
+        field.dropsEmptyInserts = true
+        type("shou ")
+        _ = session.handle(.down, client: field)
+        #expect(field.text == "翔")
+        #expect(session.handle(.delete, client: field))
+        #expect(field.text.isEmpty && field.marked.location == NSNotFound)
+        #expect(session.conversion == nil && session.keys.isEmpty)
+        #expect(!session.handle(.delete, client: field)) // the app's again
+    }
+
+    /// A text replacement's phrase goes in without being learned, by Return and by typing on; a
+    /// conversion chosen from the same list is.
+    @Test func aReplacementsPhraseIsntLearned() {
+        session.replacements = ["しょう": ["東京都港区"]]
+        type("shou ")
+        #expect(field.text == "東京都港区")
+        _ = session.handle(.enter, client: field)
+        type("shou ")
+        session.commit(client: field)
+        #expect(field.text == "東京都港区東京都港区")
+        #expect(converter.learned.isEmpty)
+        type("shou ")
+        _ = session.handle(.down, client: field)
+        _ = session.handle(.enter, client: field)
+        #expect(converter.learned.count == 1)
+    }
+
     /// Without live conversion, Delete on a conversion commits it less its last character, as
     /// macOS's Japanese input does (変換 → 変); the next Delete is the app's.
     @Test func deleteInConversionCommitsAllButTheLastCharacter() {

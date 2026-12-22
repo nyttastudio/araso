@@ -15,6 +15,8 @@ public struct ConversionCandidate: Equatable, Sendable {
     /// changes, for every session shares the converter. Not compared: the same text is the same
     /// candidate on screen.
     var fromFallback = false
+    /// A phrase of the user's text replacements: never learned (`InputSession.learnConversion`). Not compared either.
+    var isReplacement = false
 
     public init(text: String, kanaCount: Int, isPrediction: Bool = false) {
         self.text = text

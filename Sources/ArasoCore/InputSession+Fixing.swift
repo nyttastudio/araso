@@ -842,7 +842,7 @@ extension InputSession {
     /// the last clause the fix is confirmed, as Return confirms it with nothing converted.
     func pickInFix(_ conversion: Conversion, _ fixing: inout Fixing, _ client: TextClient) -> Bool {
         let candidate = conversion.current
-        converter?.learn(candidate, for: conversion.kana)
+        learnConversion(candidate, for: conversion.kana)
         fixing.picked += candidate.text
         let rest = String(conversion.kana.dropFirst(candidate.kanaCount))
         let candidates = rest.isEmpty ? [] : conversionCandidates(for: rest)
@@ -1041,7 +1041,7 @@ extension InputSession {
         guard let cased else { return }
         let client = Self.uncased(cased)
         guard markLanded(fixing, client) else { return dropMisplacedMark(fixing, client) }
-        if let converting { converter?.learn(converting.current, for: converting.kana) }
+        if let converting { learnConversion(converting.current, for: converting.kana) }
         client.insertText(text, replacing: nil)
         let delta = utf16(text) - utf16(fixing.markOriginal)
         caretToLineEnd(fixing, client, delta: delta)
