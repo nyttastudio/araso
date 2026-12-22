@@ -83,6 +83,29 @@ public static class Keys {
         }, IntPtr.Zero);
         return found;
     }
+    [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr window);
+    [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr control);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageW")] static extern IntPtr SendText(IntPtr window, uint message, IntPtr w, string l);
+    /// The first control of a class in a window, with one of these titles when any are given.
+    public static IntPtr Control(IntPtr parent, string cls, string[] titles) {
+        IntPtr found = IntPtr.Zero;
+        EnumChildWindows(parent, (window, data) => {
+            var name = new StringBuilder(32);
+            GetClassName(window, name, 32);
+            if (name.ToString() != cls) return true;
+            if (titles.Length > 0 && Array.IndexOf(titles, Text(window)) < 0) return true;
+            found = window;
+            return false;
+        }, IntPtr.Zero);
+        return found;
+    }
+    /// Araso's own dialog open in the settings window's process.
+    public static IntPtr Dialog() { return FindWindow("ArasoDialog", null); }
+    public static void SetText(IntPtr control, string text) { SendText(control, 0x0C /* WM_SETTEXT */, IntPtr.Zero, text); }
+    /// What a click on a button tells its window. Posted: a button may open a dialog and wait on it.
+    public static void Click(IntPtr button) {
+        PostMessage(GetParent(button), 0x111 /* WM_COMMAND, BN_CLICKED */, (IntPtr)GetDlgCtrlID(button), button);
+    }
     [DllImport("user32.dll")] static extern bool AttachThreadInput(uint from, uint to, bool attach);
     [DllImport("user32.dll")] static extern IntPtr SetFocus(IntPtr window);
     [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
@@ -549,6 +572,48 @@ Case "hello " "ㅗ디ㅣㅐ " { Start-Sleep -Milliseconds 300; Press-Virtual 0x1
 # (0xF1), which Windows turns into VK_HANGUL and VK_HANJA only with that keyboard type set.
 Case "hello " "ㅗ디ㅣㅐ " { [Keys]::Key(0xF2, $false, $false); Start-Sleep -Milliseconds 200 } $classic | Out-Null
 Case "" "dkssud " { [Keys]::Key(0xF1, $false, $false); Start-Sleep -Milliseconds 200; Send-Keys "dkssud " } $classic | Out-Null
+
+# The settings window's add dialogs: what is filled in must reach the file.
+function Add-In-Settings([string]$tab, [string[]]$button, [string]$text, [string]$file) {
+    $path = Join-Path $env:APPDATA "Araso\$file"
+    Remove-Item $path -ErrorAction SilentlyContinue
+    $process = Start-Process -FilePath "$folder\ArasoHost.exe" -ArgumentList "--settings", $tab -PassThru
+    try {
+        $open = $ok = [IntPtr]::Zero
+        for ($i = 0; $i -lt 60 -and $open -eq [IntPtr]::Zero; $i++) {
+            Start-Sleep -Milliseconds 250
+            $process.Refresh()
+            if ($process.MainWindowHandle -ne [IntPtr]::Zero) { $open = [Keys]::Control($process.MainWindowHandle, "Button", $button) }
+        }
+        if ($open -eq [IntPtr]::Zero) { Write-Host "add in ${tab}: FAILED (no button)"; return $false }
+        [Keys]::Click($open)
+        for ($i = 0; $i -lt 40 -and $ok -eq [IntPtr]::Zero; $i++) {
+            Start-Sleep -Milliseconds 250
+            $dialog = [Keys]::Dialog()
+            if ($dialog -ne [IntPtr]::Zero) { $ok = [Keys]::Control($dialog, "Button", @("Add", "추가")) }
+        }
+        if ($ok -eq [IntPtr]::Zero) { Write-Host "add in ${tab}: FAILED (no dialog)"; return $false }
+        Start-Sleep -Milliseconds 500 # the dialog runs
+        [Keys]::SetText([Keys]::Control($dialog, "Edit", @()), $text)
+        [Keys]::Click($ok)
+        $saved = $false
+        for ($i = 0; $i -lt 20 -and -not $saved; $i++) {
+            Start-Sleep -Milliseconds 250
+            $saved = (Test-Path $path) -and [bool](Select-String -Path $path -SimpleMatch $text -Quiet)
+        }
+        Write-Host "add in ${tab}: $(if ($saved) { 'ok' } else { "FAILED (not in $file)" })"
+        return $saved
+    }
+    finally {
+        # Gone before the next one, which would only bring this window forward.
+        Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+        $process.WaitForExit(5000) | Out-Null
+        Remove-Item $path -ErrorAction SilentlyContinue
+        [Keys]::Reload() | Out-Null
+    }
+}
+$results += Add-In-Settings "learning" @("Add…", "추가…") "arasotest" "dictionary.json"
+$results += Add-In-Settings "apps" @("Add App…", "앱 추가…") "arasotest.exe" "apps.json"
 
 Write-Host "machine: $env:PROCESSOR_ARCHITECTURE"
 # Screenshots of what Araso draws, for looking at the design (ARASO_SCREENSHOTS: the folder; CI

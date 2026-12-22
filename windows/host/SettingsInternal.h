@@ -103,10 +103,14 @@ bool Confirm(const std::wstring &question, const std::wstring &detail);
 /// Keeps input methods (Araso itself) away from a control: it gets the keys as typed.
 void WithoutInputMethod(HWND control);
 
-/// A small modal window, run until it closes; the settings window waits under it.
+/// A small modal window, run until it closes; the settings window waits under it. Its controls stay
+/// readable after `Run`, for as long as the Dialog does.
 class Dialog {
 public:
     Dialog(const std::wstring &title, int width, int height);
+    ~Dialog();
+    Dialog(const Dialog &) = delete;
+    Dialog &operator=(const Dialog &) = delete;
     HWND window() const { return window_; }
     HWND Add(const wchar_t *cls, const std::wstring &text, DWORD style, int x, int y, int w, int h,
              std::function<void(HWND, int)> command = nullptr, HFONT font = nullptr);

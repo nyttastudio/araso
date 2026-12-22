@@ -564,6 +564,12 @@ Dialog::Dialog(const std::wstring &title, int width, int height) {
                               GetModuleHandleW(nullptr), this);
 }
 
+Dialog::~Dialog() {
+    // Its controls' last messages find no one: what their handlers use may be gone before this.
+    SetWindowLongPtrW(window_, GWLP_USERDATA, 0);
+    DestroyWindow(window_);
+}
+
 HWND Dialog::Add(const wchar_t *cls, const std::wstring &text, DWORD style, int x, int y, int w, int h,
                  std::function<void(HWND, int)> command, HFONT font) {
     int id = next_++;
@@ -594,7 +600,7 @@ bool Dialog::Run() {
     }
     EnableWindow(g.frame, TRUE);
     SetForegroundWindow(g.frame);
-    DestroyWindow(window_);
+    ShowWindow(window_, SW_HIDE); // not gone yet: what was filled in is read after this
     return accepted_;
 }
 
