@@ -500,8 +500,9 @@ vim이 모드가 바뀔 때마다 Araso에 알려 주므로, 입력 모드에서
 
 메뉴와 설정 창 모두 `~/Library/Application Support/Araso/`의 JSON 파일에 씁니다. 직접 고쳐도 되고, 없는
 항목이나 형식이 틀린 값(`"true"`처럼 따옴표 친 값)은 기본값을 따릅니다. JSON으로 읽을 수 없는 파일은 덮어쓰지
-않고 `settings.json.unreadable`처럼 옮겨 둡니다(`apps.json`, `dictionary.json`도 같습니다). 파일을 직접 고친
-뒤에는 입력기를 다시 시작하세요: `pkill -x Araso`.
+않고 `settings.json.unreadable`처럼 옮겨 둡니다(`apps.json`, `dictionary.json`도 같습니다). `dictionary.json`에
+읽을 수 없는 항목이 있으면 그 항목만 건너뛰고, 원래 파일의 사본을 `dictionary.json.unreadable`로 남깁니다. 파일을
+직접 고친 뒤에는 입력기를 다시 시작하세요: `pkill -x Araso`.
 
 <details>
 <summary><code>settings.json</code>: 전체 설정</summary>

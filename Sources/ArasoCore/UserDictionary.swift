@@ -217,9 +217,19 @@ public struct UserDictionary: Equatable, Sendable {
 
     // MARK: - Files
 
-    public static func decode(_ data: Data) -> UserDictionary? {
-        guard let entries = try? JSONDecoder().decode([Entry].self, from: data) else { return nil }
-        return UserDictionary(entries.filter { !$0.keys.isEmpty && ($0.language != nil || $0.text?.isEmpty == false) })
+    public static func decode(_ data: Data) -> UserDictionary? { decodeSkipping(data)?.dictionary }
+
+    /// The entries that can be read, and how many can't (a typo, or a newer version's value): one of
+    /// those doesn't take the others with it. Nil when the file isn't a JSON array at all.
+    static func decodeSkipping(_ data: Data) -> (dictionary: UserDictionary, skipped: Int)? {
+        struct Item: Decodable {
+            let entry: Entry?
+            init(from decoder: Decoder) { entry = try? Entry(from: decoder) }
+        }
+        guard let items = try? JSONDecoder().decode([Item].self, from: data) else { return nil }
+        let entries = items.compactMap(\.entry)
+        return (UserDictionary(entries.filter { !$0.keys.isEmpty && ($0.language != nil || $0.text?.isEmpty == false) }),
+                items.count - entries.count)
     }
 
     public func encoded() -> Data? {
@@ -328,11 +338,13 @@ public final class DictionaryEngine: DecisionEngine, @unchecked Sendable {
     private static func read(_ storeURL: URL?, today: Date) -> UserDictionary {
         guard let storeURL else { return UserDictionary() }
         if let data = try? Data(contentsOf: storeURL) {
-            guard var saved = UserDictionary.decode(data) else {
+            guard var (saved, skipped) = UserDictionary.decodeSkipping(data) else {
                 // Unreadable (hand-edited, or from a newer version): keep it aside, don't overwrite it.
                 SupportDirectory.setAside(storeURL)
                 return UserDictionary()
             }
+            // The next save writes only what was read: the file as it was stays beside it.
+            if skipped > 0 { SupportDirectory.keepCopy(of: storeURL) }
             if saved.dropExpired(today: today) { write(saved, to: storeURL) }
             return saved
         }

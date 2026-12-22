@@ -570,8 +570,10 @@ The settings window has these panes, and changes apply at once.
 The menu and the settings window both write JSON files in `~/Library/Application Support/Araso/`.
 You can edit them by hand; missing keys, and values of the wrong type (`"true"` in quotes), keep the
 default. A file that isn't readable JSON is moved aside, such as to `settings.json.unreadable`,
-rather than written over (`apps.json` and `dictionary.json` too). After editing these files by hand,
-restart the input method: `pkill -x Araso`.
+rather than written over (`apps.json` and `dictionary.json` too). An entry of `dictionary.json` that
+can't be read is skipped on its own, and a copy of the file as it was is kept as
+`dictionary.json.unreadable`. After editing these files by hand, restart the input method:
+`pkill -x Araso`.
 
 <details>
 <summary><code>settings.json</code>: global settings</summary>

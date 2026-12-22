@@ -51,8 +51,29 @@ public enum SupportDirectory {
     /// Moves a file that can't be read (hand-edited, or from a newer version) to
     /// `<name>.unreadable`, so the next save doesn't write over what the user had.
     public static func setAside(_ url: URL) {
-        let aside = url.appendingPathExtension("unreadable")
-        try? FileManager.default.removeItem(at: aside)
-        try? FileManager.default.moveItem(at: url, to: aside)
+        if let aside = freeAside(for: url) {
+            try? FileManager.default.moveItem(at: url, to: aside)
+        } else {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    /// Copies a file that could be read only in part there, before a save drops the rest.
+    static func keepCopy(of url: URL) {
+        if let aside = freeAside(for: url) { try? FileManager.default.copyItem(at: url, to: aside) }
+    }
+
+    /// `<name>.unreadable`, or `<name>.unreadable-2` and on when an earlier one is there with something
+    /// else in it: a second bad edit doesn't cost what the first one kept. Nil when one already has
+    /// this file's contents.
+    private static func freeAside(for url: URL) -> URL? {
+        let files = FileManager.default
+        var n = 1
+        while true {
+            let aside = url.appendingPathExtension(n == 1 ? "unreadable" : "unreadable-\(n)")
+            guard files.fileExists(atPath: aside.path) else { return aside }
+            if files.contentsEqual(atPath: url.path, andPath: aside.path) { return nil }
+            n += 1
+        }
     }
 }

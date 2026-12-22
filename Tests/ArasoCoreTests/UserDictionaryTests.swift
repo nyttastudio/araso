@@ -127,6 +127,29 @@ import Testing
         #expect(UserDictionary.decode(try Data(contentsOf: url))?.entries.count == 1)
     }
 
+    /// An entry with a value it doesn't know costs only itself, and the file as it was is kept, also
+    /// when a second bad edit follows.
+    @Test func aBadEntryDoesntCostTheOthers() throws {
+        let url = dir.appendingPathComponent("dictionary.json")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let good = #"{ "keys": "hoge", "as": "japanese", "from": "user" }"#
+        let first = #"[\#(good), { "keys": "rk", "as": "klingon", "from": "user" }, { "keys": "so" }, 3]"#
+        try Data(first.utf8).write(to: url)
+        let engine = DictionaryEngine(base: sharedEngine, storeURL: url, today: { [day] in day })
+        #expect(engine.learned == ["hoge": .japanese])
+        #expect(try String(contentsOf: url, encoding: .utf8) == first) // nothing written by reading
+        engine.reload() // read again: no second copy of the same file
+        let aside = url.appendingPathExtension("unreadable"), second = url.appendingPathExtension("unreadable-2")
+        #expect(try String(contentsOf: aside, encoding: .utf8) == first)
+        #expect(!FileManager.default.fileExists(atPath: second.path))
+
+        try Data("[ not json".utf8).write(to: url)
+        engine.reload()
+        #expect(engine.learned.isEmpty && !FileManager.default.fileExists(atPath: url.path))
+        #expect(try String(contentsOf: aside, encoding: .utf8) == first)
+        #expect(try String(contentsOf: second, encoding: .utf8) == "[ not json")
+    }
+
     @Test func lexiconMovesIn() throws {
         let legacy = dir.appendingPathComponent("lexicon.json")
         let url = dir.appendingPathComponent("dictionary.json")
