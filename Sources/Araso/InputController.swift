@@ -18,6 +18,8 @@ final class InputController: IMKInputController {
     private var switchTapDown: (key: UInt16, at: Date)? {
         didSet { if switchTapDown == nil { MainActor.assumeIsolated { LongPressWave.hide() } } }
     }
+    /// Whether the session took the last press of a switch key (⌥Space, ⇧Esc, a recorded shortcut), for its repeats.
+    private var switchPressHandled = false
     /// A terminal was waiting for a password at the last key (`PasswordPrompt`): its keys went to
     /// the app as typed, and what was being typed went in before the first of them.
     private var passingPassword = false
@@ -170,13 +172,18 @@ final class InputController: IMKInputController {
         return MainActor.assumeIsolated {
             if case .shortcut(let shortcut) = Runtime.shared.settings.pauseKey,
                shortcut.matches(keyCode: event.keyCode, modifiers: KeyModifiers(event.modifierFlags)) {
-                togglePause(client: input)
+                // Held, it repeats: once per press.
+                if !event.isARepeat { togglePause(client: input) }
                 return true
             }
             let key = key(for: event)
+            // So does a switch key: once per press, the repeats going where the press went (the app's,
+            // when there was no word to switch).
+            if key == .cycle, event.isARepeat { return switchPressHandled }
             noteWordRect(input)
             // The raw field: this `handle` notes Caps Lock for the word first, then applies `cased`.
             let handled = session.handle(key, client: IMKClient(input, marks: self), capsLock: event.modifierFlags.contains(.capsLock))
+            if key == .cycle { switchPressHandled = handled }
             // Positions only, never text.
             if let note = session.fixingNote {
                 session.fixingNote = nil
