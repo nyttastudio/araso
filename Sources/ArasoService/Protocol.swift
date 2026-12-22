@@ -128,7 +128,7 @@ public struct TextContext: Codable, Equatable, Sendable {
     public var marked: [Int]?
     /// The field's text from `start`: up to 256 units before the composition or caret, through
     /// the end of the composition and the selection, and on to the end of the line where the text
-    /// service can read it.
+    /// service can read it. A selection longer than 4096 units is cut there.
     public var text: String
     public var start: Int
     /// The text can't be read (a field that gives no text): only the selection is known.

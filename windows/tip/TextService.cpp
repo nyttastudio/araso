@@ -15,7 +15,7 @@ namespace {
 /// How far back the field is read: InputSession reads up to 256 UTF-16 units before the word.
 constexpr LONG kLookBehind = 256;
 /// How far ahead, at most, to the end of the line: a word fixed later sends the caret back there
-/// (InputSession's `trailingLimit`).
+/// (InputSession's `trailingLimit`). As much of a selection is read.
 constexpr LONG kLookAhead = 4096;
 
 UINT PendingMessage() {
@@ -238,8 +238,7 @@ STDMETHODIMP TextService::OnSetFocus(BOOL) { return S_OK; }
 /// Commits what is being typed in `context` (an asynchronous edit session: focus is moving).
 void TextService::CommitIn(ITfContext *context, const char *op) {
     std::string name = op;
-    context->AddRef();
-    HRESULT hr = Edit(context, false, [this, context, name](TfEditCookie cookie) {
+    Edit(context, false, [this, context, name](TfEditCookie cookie) {
         Json request = Json::object();
         request.set("op", name);
         bool masked = false;
@@ -249,10 +248,8 @@ void TextService::CommitIn(ITfContext *context, const char *op) {
         // Whatever the host did, nothing stays composed in a field that lost the focus.
         if (composition_) EndComposition(cookie);
         if (floatingContext_ == context) ClearFloating();
-        context->Release();
         return S_OK;
     });
-    if (FAILED(hr)) context->Release();
 }
 
 ITfContext *TextService::FocusedContext() {
@@ -306,8 +303,7 @@ void TextService::SeeModifier(ITfContext *context, WPARAM wParam, LPARAM lParam)
     if (Verbose() && IsRightAltHangul(wParam, lParam)) Log("right Alt arrives as VK_HANGUL");
     seen_ = {true, wParam, lParam, GetTickCount(), true};
     Json key = KeyJson(wParam, lParam);
-    context->AddRef();
-    HRESULT hr = Edit(context, false, [this, context, key](TfEditCookie cookie) {
+    Edit(context, false, [this, context, key](TfEditCookie cookie) {
         bool masked = false;
         Json request = Json::object();
         request.set("op", "key");
@@ -315,10 +311,8 @@ void TextService::SeeModifier(ITfContext *context, WPARAM wParam, LPARAM lParam)
         request.set("context", Snapshot(cookie, context, masked));
         bool handled = false;
         Exchange(cookie, context, request, handled);
-        context->Release();
         return S_OK;
     });
-    if (FAILED(hr)) context->Release();
 }
 
 STDMETHODIMP TextService::OnTestKeyDown(ITfContext *context, WPARAM wParam, LPARAM lParam, BOOL *eaten) {
@@ -503,7 +497,11 @@ bool TextService::Exchange(TfEditCookie cookie, ITfContext *context, Json reques
 
 HRESULT TextService::Edit(ITfContext *context, bool sync, std::function<HRESULT(TfEditCookie)> body) {
     if (!context) return E_INVALIDARG;
-    EditSession *session = new (std::nothrow) EditSession(std::move(body));
+    // Run late, it may find this text service put away: it has no word left to put in, and asking the
+    // host would attach again.
+    EditSession *session = new (std::nothrow) EditSession(this, context, [this, body = std::move(body)](TfEditCookie cookie) {
+        return threadMgr_ ? body(cookie) : S_OK;
+    });
     if (!session) return E_OUTOFMEMORY;
     HRESULT result = E_FAIL;
     DWORD flags = TF_ES_READWRITE | (sync ? TF_ES_SYNC : TF_ES_ASYNCDONTCARE);
@@ -515,17 +513,16 @@ HRESULT TextService::Edit(ITfContext *context, bool sync, std::function<HRESULT(
 void TextService::FetchPending() {
     ITfContext *context = FocusedContext();
     if (!context) return;
-    HRESULT hr = Edit(context, false, [this, context](TfEditCookie cookie) {
+    Edit(context, false, [this, context](TfEditCookie cookie) {
         Json request = Json::object();
         request.set("op", "pending");
         bool masked = false;
         request.set("context", Snapshot(cookie, context, masked));
         bool handled = false;
         Exchange(cookie, context, request, handled);
-        context->Release();
         return S_OK;
     });
-    if (FAILED(hr)) context->Release();
+    context->Release();
 }
 
 // MARK: The field
@@ -616,7 +613,11 @@ Json TextService::Snapshot(TfEditCookie cookie, ITfContext *context, bool &maske
     anchor->ShiftStart(cookie, -kLookBehind, &moved, nullptr);
     LONG start = (composing ? compStart : selStart) + moved;
     // The selection may run past the composition: read to whichever ends later.
-    LONG end = composing ? std::max(compStart + compLength, selStart + selLength) : selStart + selLength;
+    // Not a whole document selected, at every key: the first of it, and nothing after.
+    LONG from = composing ? compStart + compLength : selStart;
+    LONG end = std::max(from, selStart + selLength);
+    bool cut = end - from > kLookAhead;
+    if (cut) end = from + kLookAhead;
     LONG want = end - start;
     std::wstring text;
     if (want > 0) {
@@ -636,7 +637,7 @@ Json TextService::Snapshot(TfEditCookie cookie, ITfContext *context, bool &maske
     // And the rest of the line after it, for a word fixed later in the line to come back to its end.
     std::wstring after;
     ITfRange *forward = nullptr;
-    if (static_cast<LONG>(text.size()) == want && SUCCEEDED(anchor->Clone(&forward)) && forward) {
+    if (!cut && static_cast<LONG>(text.size()) == want && SUCCEEDED(anchor->Clone(&forward)) && forward) {
         ITfRangeACP *acp = nullptr;
         LONG ahead = 0;
         if (SUCCEEDED(forward->QueryInterface(IID_ITfRangeACP, reinterpret_cast<void **>(&acp)))) {

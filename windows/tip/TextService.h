@@ -142,10 +142,15 @@ private:
     static LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
 };
 
-/// Edits a context in TSF's edit session, by a function.
+/// Edits a context in TSF's edit session, by a function. TSF may run it after the call that asked for
+/// it, or never, so it keeps the text service and the context the function uses.
 class EditSession final : public ITfEditSession {
 public:
-    explicit EditSession(std::function<HRESULT(TfEditCookie)> body) : body_(std::move(body)) {}
+    EditSession(TextService *service, ITfContext *context, std::function<HRESULT(TfEditCookie)> body)
+        : service_(service), context_(context), body_(std::move(body)) {
+        service_->AddRef();
+        context_->AddRef();
+    }
 
     STDMETHODIMP QueryInterface(REFIID riid, void **object) override;
     STDMETHODIMP_(ULONG) AddRef() override { return InterlockedIncrement(&references_); }
@@ -157,7 +162,14 @@ public:
     STDMETHODIMP DoEditSession(TfEditCookie cookie) override { return body_(cookie); }
 
 private:
+    ~EditSession() {
+        context_->Release();
+        service_->Release();
+    }
+
     LONG references_ = 1;
+    TextService *service_;
+    ITfContext *context_;
     std::function<HRESULT(TfEditCookie)> body_;
 };
 

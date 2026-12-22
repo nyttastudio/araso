@@ -1343,4 +1343,19 @@ final class Harness {
         #expect(harness.runtime.handle(tap).reply.ops.isEmpty)
         #expect(typed == "hello world 안녕 ")
     }
+
+    /// A whole document selected: the text service sends only the first of it, and the word typed
+    /// takes the place of all of it.
+    @Test func typesOverASelectionSentInPart() throws {
+        let harness = try Harness()
+        var request = ServiceRequest(op: .key, client: harness.client, key: Keys.key("d"))
+        request.context = TextContext(selection: [10, 1_000_000], text: "0123456789" + String(repeating: "x", count: 4096))
+        #expect(harness.runtime.handle(request).reply.ops.first?.replace == [10, 1_000_000])
+
+        let field = SnapshotClient(request.context)
+        field.setMarkedText("ㅇ")
+        #expect(field.text(in: NSRange(location: 0, length: 11)) == "0123456789ㅇ") // what came before is still known
+        #expect(field.markedRange() == NSRange(location: 10, length: 1))
+        #expect(field.text(in: NSRange(location: 11, length: 1)) == nil) // what follows never was
+    }
 }

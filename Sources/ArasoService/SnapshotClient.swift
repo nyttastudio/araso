@@ -122,8 +122,9 @@ public final class SnapshotClient: TextClient {
         guard knowsPositions, range.location != NSNotFound else { return false }
         let new = Array(text.utf16)
         let lower = range.location - start, upper = NSMaxRange(range) - start
-        if lower >= 0, upper <= units.count, lower <= upper {
-            units.replaceSubrange(lower..<upper, with: new)
+        if lower >= 0, lower <= units.count, lower <= upper {
+            // A long selection is sent only in part (Windows): it may end past what was sent.
+            units.replaceSubrange(lower..<min(upper, units.count), with: new)
         } else if lower > units.count {
             // Past what was sent (it never is): what lies between isn't known, so start afresh there.
             units = new
