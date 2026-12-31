@@ -666,6 +666,14 @@ private struct GeneralPane: View {
                 SeamToggleRow(title: L("Japanese"),
                               detail: L("Type Japanese with romaji; Space converts to kanji."),
                               isOn: binding(\.japanese))
+                // A language, not a layout: æ ø å need the Norsk layout, chosen below, and the
+                // row says so instead of switching it.
+                SeamToggleRow(title: L("Norwegian"),
+                              detail: model.settings.norwegian && model.settings.latinLayout != .norwegian
+                                  ? L("æ ø å are typed on the Norsk layout: pick it under Layouts.")
+                                  : L("Norwegian words stay as typed next to English."),
+                              isOn: Binding(get: { model.settings.norwegian },
+                                            set: { on in model.set(\.latinLanguages, on ? [.english, .norwegian] : [.english]) }))
             }
             // The layouts together: each language reads every key through its own.
             SeamCard(title: L("Layouts")) {
@@ -696,7 +704,7 @@ private struct GeneralPane: View {
                                                            set: { model.set(\.japaneseLayout, $0) })) {
                         Text(String(format: L("Same as English (%@)"), model.settings.latinLayout.name))
                             .tag(LatinLayout?.none)
-                        ForEach(LatinLayout.allCases, id: \.self) { Text(verbatim: $0.name).tag(LatinLayout?.some($0)) }
+                        ForEach(LatinLayout.romajiChoices, id: \.self) { Text(verbatim: $0.name).tag(LatinLayout?.some($0)) }
                     }
                     .labelsHidden()
                     .fixedSize()

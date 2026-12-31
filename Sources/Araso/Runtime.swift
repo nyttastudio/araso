@@ -33,6 +33,7 @@ final class Runtime {
         KoreanLayout.active = settings.koreanLayout
         LatinLayout.activeRomaji = settings.japaneseLayout
         RomajiComposer.zSymbols = settings.zSymbols
+        EnglishModel.languages = Set(settings.latinLanguages)
         japaneseLoaded = Self.needsJapanese(settings)
         engine = Self.makeEngine(japanese: japaneseLoaded)
         converter = japaneseLoaded ? Self.makeConverter(settings) : nil
@@ -138,7 +139,10 @@ final class Runtime {
 
     private func apply(_ new: Settings) {
         let japanese = Self.needsJapanese(new)
-        if japanese != japaneseLoaded {
+        let languages = Set(new.latinLanguages)
+        if japanese != japaneseLoaded || languages != EnglishModel.languages {
+            // The engine holds the Latin model: a new one when Norwegian goes on or off.
+            EnglishModel.languages = languages
             engine = Self.makeEngine(japanese: japanese)
             japaneseLoaded = japanese
         }

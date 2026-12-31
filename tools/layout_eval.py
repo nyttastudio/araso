@@ -4,19 +4,24 @@ letters on any layout. Run eval3.py on the output with ARASO_LAYOUT set. For 3-s
 (sebeolsikFinal, sebeolsik390) Korean rows are typed again from their reading; run it with
 ARASO_KOREAN_LAYOUT set to the same (docs/keyboard-layouts.md).
 
-usage: python3 layout_eval.py colemak|colemakDH|sebeolsikFinal|sebeolsik390 < eval.tsv > eval-colemak.tsv
+usage: python3 layout_eval.py colemak|colemakDH|norwegian|sebeolsikFinal|sebeolsik390 < eval.tsv > eval-colemak.tsv
+
+The rows have the [ and ' keys too (LatinLayout.qwertyRows): Norsk types å and æ on them, the
+others type them as themselves.
 """
 import sys
 
-QWERTY = ["qwertyuiop", "asdfghjkl;", "zxcvbnm"]
+QWERTY = ["qwertyuiop[", "asdfghjkl;'", "zxcvbnm"]
 LAYOUTS = {
-    "colemak": ["qwfpgjluy;", "arstdhneio", "zxcvbkm"],
-    "colemakDH": ["qwfpbjluy;", "arstgmneio", "zxcdvkh"],
+    "colemak": ["qwfpgjluy;[", "arstdhneio'", "zxcvbkm"],
+    "colemakDH": ["qwfpbjluy;[", "arstgmneio'", "zxcdvkh"],
+    "norwegian": ["qwertyuiopå", "asdfghjkløæ", "zxcvbnm"],
 }
+SHIFTED = {";": ":", "'": '"', "[": "{"}
 
 
 def shift(c):
-    return ":" if c == ";" else c.upper()
+    return SHIFTED.get(c, c.upper())
 
 
 def table(rows):

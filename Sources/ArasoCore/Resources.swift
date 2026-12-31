@@ -44,6 +44,12 @@ public enum Resources {
         url("english_words.txt", development: packageRoot.appendingPathComponent("Sources/ArasoCore/Data/english_words.txt"))
     }
 
+    /// Norwegian (bokmål) words with a level by frequency, 10 to 50, for Norwegian in
+    /// `latinLanguages` (build_norwegian_words.py, from FrequencyWords' no_full.txt).
+    public static var norwegianWords: URL? {
+        url("norwegian_words.txt", development: packageRoot.appendingPathComponent("Sources/ArasoCore/Data/norwegian_words.txt"))
+    }
+
     /// English acronyms of SCOWL up to size 70 (build_english_acronyms.py).
     public static var englishAcronyms: URL? {
         url("english_acronyms.txt", development: packageRoot.appendingPathComponent("Sources/ArasoCore/Data/english_acronyms.txt"))

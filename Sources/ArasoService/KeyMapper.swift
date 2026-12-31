@@ -117,6 +117,8 @@ public enum KeyMapper {
         if modifiers == .option, !key.shift, key.vk == vkSpace, policy.switchKeys.contains(.optionSpace) {
             return .cycle // Alt+Space chosen as a switch key
         }
+        // Alt on a Norsk letter key (ø æ å) types the symbol QWERTY has there (; : ' " [ {).
+        if let symbol = displacedSymbol(key) { return .printable(symbol) }
         // Ctrl+J/K type kana on macOS (⌃J/⌃K); on Windows Ctrl is the shortcut key, so F6/F7 only.
         if !modifiers.isEmpty { return .other }
         if key.vk == vkEscape, key.shift {
@@ -146,6 +148,14 @@ public enum KeyMapper {
         guard let ch = character(key) else { return .other }
         if ch == " ", key.shift { return .shiftSpace }
         return .printable(ch)
+    }
+
+    /// The symbol Alt types on a Norsk letter key (`LatinLayout.displacedSymbol`): ; : ' " [ {,
+    /// which the Norsk layout moves off those keys; nil for any other key or modifier.
+    public static func displacedSymbol(_ key: WindowsKey) -> Character? {
+        guard modifiers(key).intersection([.command, .control, .option]) == .option, !key.extended,
+              let code = byScan[key.scan] else { return nil }
+        return LatinLayout.current.displacedSymbol(keyCode: code, shift: key.shift)
     }
 
     /// What a key the session passed on types, for the host to put in where the app can't (the

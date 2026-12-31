@@ -13,6 +13,13 @@ public struct Settings: Codable, Equatable, Sendable {
     public var korean: Bool = true
     /// Detect romaji Japanese and convert it (kana preview, Space for kanji).
     public var japanese: Bool = false
+    /// The languages read from the keys as typed, English always (`LatinLanguage`):
+    /// `["english", "norwegian"]` adds Norwegian (bokmål) words, æ ø å and inflections to the
+    /// Latin side (`EnglishModel.norwegianModel`). A language, not a layout: æ ø å are typed on the
+    /// Norsk layout, `latinLayout`, which this doesn't change.
+    public var latinLanguages: [LatinLanguage] = [.english]
+    /// Norwegian is one of `latinLanguages`.
+    public var norwegian: Bool { latinLanguages.contains(.norwegian) }
     /// With Japanese on: show (and commit) the top kanji candidate while typing, like macOS
     /// Live Conversion. Space opens the other candidates, Esc shows the kana.
     public var liveConversion: Bool = false
@@ -39,8 +46,8 @@ public struct Settings: Codable, Equatable, Sendable {
     /// With Japanese on: z and a key type marks, as in Google's Japanese input (zl →, z. … in a
     /// phrase; zl alone is → first). Off, those keys read as before (`RomajiComposer.zSymbols`).
     public var zSymbols: Bool = false
-    /// The layout English and romaji are typed on: "qwerty", "colemak" or "colemakDH". Korean
-    /// 2-set stays on its keys either way (`LatinLayout`).
+    /// The layout English and romaji are typed on: "qwerty", "colemak", "colemakDH" or "norwegian"
+    /// (QWERTY with ø æ å on the ; ' [ keys). Korean 2-set stays on its keys either way (`LatinLayout`).
     public var latinLayout: LatinLayout = .qwerty
     /// The layout Korean is typed on: "dubeolsik", "sebeolsikFinal" or "sebeolsik390" (`KoreanLayout`).
     public var koreanLayout: KoreanLayout = .dubeolsik
@@ -55,8 +62,9 @@ public struct Settings: Codable, Equatable, Sendable {
                 fullWidthDigits: Bool = false, fullWidthSpace: Bool = false, latinLayout: LatinLayout = .qwerty,
                 koreanLayout: KoreanLayout = .dubeolsik, japaneseLayout: LatinLayout? = nil,
                 displayLanguage: String? = nil, fixSlips: Bool = false, zSymbols: Bool = false,
-                korean: Bool = true) {
+                korean: Bool = true, latinLanguages: [LatinLanguage] = [.english]) {
         self.korean = korean
+        self.latinLanguages = LatinLanguage.list(from: latinLanguages.map(\.rawValue))
         self.displayLanguage = displayLanguage
         self.zSymbols = zSymbols
         self.fixSlips = fixSlips
@@ -81,6 +89,8 @@ public struct Settings: Codable, Equatable, Sendable {
         }
         korean = value(.korean, true)
         japanese = value(.japanese, false)
+        // A name this version doesn't know is dropped, not the list; English is always in.
+        latinLanguages = LatinLanguage.list(from: value(.latinLanguages, nil as [String]?))
         liveConversion = value(.liveConversion, false)
         let legacy = try? decoder.container(keyedBy: LegacyKeys.self)
         let rightCommandPause = ((try? legacy?.decodeIfPresent(Bool.self, forKey: .rightCommandPause)) ?? nil) ?? true

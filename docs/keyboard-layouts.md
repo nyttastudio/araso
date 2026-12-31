@@ -3,6 +3,24 @@
 Araso decides per word between English, Korean and Japanese from the keys typed. Until 0.2.2 it
 assumed QWERTY for English and romaji and 2-set (두벌식) for Korean. This is how other layouts fit.
 
+## Norsk (done)
+
+`"latinLayout": "norwegian"`: QWERTY's letters, plus ø on the ; key, æ on the ' key and å on the [
+key, as on a Norwegian Mac keyboard (key codes 41, 39, 33). Those keys are letter seats here, so a
+word with one of them keeps composing and reads as Latin only: 2-set has no jamo on them, so
+`HangulComposer.compose` returns nil and the Korean score is absent. The symbols QWERTY has on
+those keys (; : ' " [ {) are typed with ⌥ on the same key (`LatinLayout.displacedSymbol`, which
+`InputController` turns into the printable key), so `https://` and `don't` can still be typed; a
+Norwegian keyboard has them on other keys, but every other key stays QWERTY's here. On the other
+layouts the ' and [ keys type themselves, and ⌥ on a key stays the app's.
+
+The layout only types the letters. Reading Norwegian words is `"latinLanguages": ["english",
+"norwegian"]` (`EnglishModel.norwegianModel`): a separate setting, and turning it on doesn't switch
+the layout (the Languages pane says where æ ø å are typed). On QWERTY, macOS's ⌥o, ⌥' and ⌥a type
+ø æ å, but `InputController` passes ⌥ combinations as `.other`, which ends the word (kjøpe arrives
+as kj, ø, pe), so Colemak users, who have only that route, fix such a word with the switch key.
+Romaji is never typed on Norsk (`LatinLayout.romajiChoices`).
+
 ## English layouts (done: Colemak, Colemak-DH)
 
 `settings.json`'s `"latinLayout"`: `"qwerty"` (default), `"colemak"` or `"colemakDH"`; the
