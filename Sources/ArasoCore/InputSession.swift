@@ -453,6 +453,8 @@ public final class InputSession {
     /// The word being typed starts after a space or straight after Hangul: on 3-set its 0s may
     /// be ㅋㅋ there, not in 1,000 or 10:00.
     var startsAfterHangul = true
+    /// The syllables the word being typed starts straight after (`DecisionContext.hangulBefore`).
+    var hangulBefore = ""
     /// Digits and symbols the app just typed for us, one after another, and where they start:
     /// a switch key right after them makes them Japanese (123 → １２３, [ → 「), and a Japanese
     /// phrase typed right after digits converts with them (3ji → 3時).
@@ -803,6 +805,7 @@ public final class InputSession {
                 let before = run(client)
                 inURLRun = Self.hasURLMarker(before)
                 startsAfterHangul = before.last.map(Self.isHangul) ?? true
+                hangulBefore = inURLRun ? "" : String(before.reversed().prefix { ("가"..."힣").contains($0) }.reversed())
             }
             addedNMarker = false
             pinned = nil
@@ -993,7 +996,9 @@ public final class InputSession {
             return false
 
         case .enter:
-            defer { noteRun("\n") }
+            // Only confirming leaves the caret where it was: what is typed next goes on from the word.
+            var confirmed = false
+            defer { if !confirmed { noteRun("\n") } }
             recent.removeAll() // a new line: the words before it can't be fixed any more
             guard !keys.isEmpty else { return false }
             // Like a Japanese IME, Return on an underlined word only confirms it; the next Return
@@ -1002,9 +1007,10 @@ public final class InputSession {
             let japanese = currentLanguage() == .japanese
             let marked = client.markedRange()
             let location = marked.location != NSNotFound ? marked.location : client.selectedRange().location
-            if returnConfirmsOnly || japanese, confirmTyped(client) { return true }
+            confirmed = returnConfirmsOnly || japanese
+            if confirmed, confirmTyped(client) { return true }
             commit(client: client)
-            return returnConfirmsOnly || japanese
+            return confirmed
 
         case .katakana, .hiragana:
             // Only for a Japanese phrase; otherwise ⌃K/⌃J stay the app's shortcuts.

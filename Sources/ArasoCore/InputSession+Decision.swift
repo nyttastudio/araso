@@ -40,18 +40,18 @@ extension InputSession {
             lastTrace = Trace(keys: keys, previous: previousLanguage, decision: decision, partial: partial)
             return decision
         }
-        var d = engine.decide(keys, context: DecisionContext(previousLanguage: previousLanguage, earlierLanguage: earlierLanguage, partial: partial, app: app, japanese: japaneseEnabled, korean: koreanEnabled))
+        var d = engine.decide(keys, context: DecisionContext(previousLanguage: previousLanguage, earlierLanguage: earlierLanguage, partial: partial, app: app, japanese: japaneseEnabled, korean: koreanEnabled, hangulBefore: hangulBefore))
         // A word learned as Japanese while Japanese was on: with it off, the engine without what
         // was learned decides it (sushi stays sushi, not すし). Turned on again, it is learned again.
         if d.language == .japanese, !japaneseEnabled {
-            d = engine.base.decide(keys, context: DecisionContext(previousLanguage: previousLanguage, earlierLanguage: earlierLanguage, partial: partial, app: app, japanese: japaneseEnabled, korean: koreanEnabled))
+            d = engine.base.decide(keys, context: DecisionContext(previousLanguage: previousLanguage, earlierLanguage: earlierLanguage, partial: partial, app: app, japanese: japaneseEnabled, korean: koreanEnabled, hangulBefore: hangulBefore))
         }
         // While typing, a consonant at the end may still be waiting for its vowel, which keeps
         // Japanese close and a Korean word under a Strict app's threshold until the word ends
         // (qud: 0.60 while typed, 0.98 at Space). The word as it would go in now decides, so the
         // preview shows what Space commits (병), not English that turns Korean on Space.
         if partial, d.language == .korean, d.confidence < policy.conversionThreshold {
-            let now = engine.decide(keys, context: DecisionContext(previousLanguage: previousLanguage, earlierLanguage: earlierLanguage, partial: false, app: app, japanese: japaneseEnabled, korean: koreanEnabled))
+            let now = engine.decide(keys, context: DecisionContext(previousLanguage: previousLanguage, earlierLanguage: earlierLanguage, partial: false, app: app, japanese: japaneseEnabled, korean: koreanEnabled, hangulBefore: hangulBefore))
             if now.language == .korean, now.confidence >= policy.conversionThreshold { d = now }
         }
         // Typed with Caps Lock, keys that are loose jamo throughout, two or more, are an acronym
@@ -261,6 +261,7 @@ extension InputSession {
             client.insertText(korean.text, replacing: nil)
             noteRun(korean.text)
             keys = back
+            hangulBefore = "" // judged as a word of its own
             syllableStart = nil
             pushSentenceLanguage(.korean)
             previewLanguage = nil
@@ -313,6 +314,7 @@ extension InputSession {
             client.insertText(japanese, replacing: nil)
             noteRun(japanese)
             keys = back
+            hangulBefore = "" // judged as a word of its own
             syllableStart = nil
             pushSentenceLanguage(.japanese)
             forced = .korean
