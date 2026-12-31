@@ -56,9 +56,13 @@ type prefix, and why in the body when it isn't obvious.
 After the last commit, always end with a blocking message:
 
 ```sh
-noodle event emit stage_message --session "$NOODLE_SESSION_ID" \
+root=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+noodle --project-dir "$root" event emit stage_message --session "$NOODLE_SESSION_ID" \
   --payload '{"message": "<what changed, what was checked, what was not>", "blocking": true}'
 ```
+
+`--project-dir` matters: without it, the message goes to the worktree's own `.noodle/`, where the loop
+never looks. Check that `$root/.noodle/sessions/$NOODLE_SESSION_ID/events.ndjson` now has it.
 
 It is what holds the work for the maintainer: Noodle 0.1.5 merges a finished stage into the local main
 branch by itself, also with `mode = "supervised"`, unless the stage left this message. So never emit
