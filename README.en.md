@@ -398,7 +398,7 @@ the next key is hit. Composed as Hangul, that leaves loose jamo (`clekkr` → `�
 
 A line's first word has no word before it to tell English and Korean on the same keys apart (`so`/`내`, `to`/`새`).
 **Fix the first word** (Settings → Keys, `fixPreviousWord`, off by default) goes by the word after it: type
-`so rkqtdmfh` (`so 값으로`), Space, and the next key turns it into `내 값으로`. Only the first word of a line, with a
+`so rkqtdmfh` (`so 값으로`), Space, and the next letter or symbol turns it into `내 값으로` (Return doesn't). Only the first word of a line, with a
 Space after both words. Not a word switched with a switch key, one the dictionary knows, in a URL, in a Strict app, or
 where the app doesn't let Araso read the text. An English first word before Korean (`go 했어요`) can turn too, which is
 why it is off by default. To turn a wrong one back, put the caret on it and press a language switch key.

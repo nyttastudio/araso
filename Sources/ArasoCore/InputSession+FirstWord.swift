@@ -17,7 +17,7 @@ extension InputSession {
               let second = lastCommit, second.inLine == nil, second.language == .korean, second.boundary == " ",
               let first = recent.last,
               first.language == .english, first.decided == .english, first.committedAs == .english,
-              first.firstText == nil, first.learns, first.guessed == nil, first.boundary == " ",
+              first.firstText == nil, !first.picked, first.learns, first.guessed == nil, first.boundary == " ",
               first.location + utf16(first.text) == second.location,
               second.text.dropLast().allSatisfy({ ("가"..."힣").contains($0) }),
               engine.rememberedLanguage(first.keys, app: app) == nil, engine.correctedOnce(first.keys, app: app) == nil
@@ -37,7 +37,8 @@ extension InputSession {
 
         let text = decision.output + first.boundary
         client.insertText(text + second.text, replacing: range)
-        recent[recent.count - 1] = Committed(keys: first.keys, decided: first.decided, committedAs: .korean, language: .korean,
+        // Korean is what was shown: switched back to English later, that is a correction to learn.
+        recent[recent.count - 1] = Committed(keys: first.keys, decided: .korean, committedAs: .korean, language: .korean,
                               text: text, boundary: first.boundary, location: first.location,
                               previous: first.previous, learns: first.learns)
         lastCommit = second.moved(by: utf16(text) - utf16(first.text))

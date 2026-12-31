@@ -247,12 +247,15 @@ public final class InputSession {
         /// Live conversion's kanji put in by a ⌘ that may be a switch key's (`commandPressed`): the
         /// switch key shows its kana first, as it does while the phrase is typed.
         var kanaFirst = false
+        /// Its reading was picked with a switch key while it was typed or in a fix, also the one Araso
+        /// had chosen: `fixFirstWord` leaves it. (Switched after it went in: `firstText`.)
+        var picked = false
 
         /// The word as it went in, before any switch key: the fix's Esc puts it back (`Fixing.revert`).
         var beforeSwitching: Committed {
             Committed(keys: keys, decided: decided, committedAs: committedAs, language: committedAs,
                       text: firstText ?? text, boundary: boundary, location: location, previous: previous,
-                      learns: learns, typedBoundary: typedBoundary, guessed: fixedTo, fixedTo: fixedTo)
+                      learns: learns, typedBoundary: typedBoundary, guessed: fixedTo, fixedTo: fixedTo, picked: picked)
         }
 
         /// The same word after Delete took back its boundary's last character (all of it but a
@@ -262,7 +265,7 @@ public final class InputSession {
                                  text: String(text.dropLast()), boundary: String(boundary.dropLast()), location: location,
                                  previous: previous, learns: learns,
                                  typedBoundary: boundary.count > 1 ? typedBoundary.map { String($0.dropLast()) } : nil,
-                                 guessed: guessed, fixedTo: fixedTo)
+                                 guessed: guessed, fixedTo: fixedTo, picked: picked)
             word.firstText = firstText.map { String($0.dropLast()) }
             return word
         }
@@ -272,7 +275,7 @@ public final class InputSession {
             var word = Committed(keys: keys, decided: decided, committedAs: committedAs, language: language,
                                  text: text + String(ch), boundary: boundary + String(ch), location: location,
                                  previous: previous, learns: learns, typedBoundary: typedBoundary.map { $0 + String(ch) },
-                                 guessed: guessed, fixedTo: fixedTo)
+                                 guessed: guessed, fixedTo: fixedTo, picked: picked)
             word.firstText = firstText.map { $0 + String(ch) }
             return word
         }
@@ -286,7 +289,7 @@ public final class InputSession {
         func moved(by delta: Int) -> Committed {
             Committed(keys: keys, decided: decided, committedAs: committedAs, language: language, text: text,
                       boundary: boundary, location: location + delta, previous: previous, learns: learns,
-                      typedBoundary: typedBoundary, guessed: guessed, fixedTo: fixedTo)
+                      typedBoundary: typedBoundary, guessed: guessed, fixedTo: fixedTo, picked: picked)
         }
     }
 
@@ -995,7 +998,7 @@ public final class InputSession {
             lastCommit = Committed(keys: word.keys, decided: word.decided, committedAs: language,
                                    language: language, text: text + String(ch), boundary: String(ch),
                                    location: location, previous: previous, learns: !inURLRun,
-                                   guessed: fix?.keys, fixedTo: fix?.keys)
+                                   guessed: fix?.keys, fixedTo: fix?.keys, picked: word.picked)
             if fix != nil {
                 replaceLastSentenceLanguage(.korean)
                 fixedSlip = text

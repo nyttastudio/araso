@@ -108,6 +108,35 @@ import Testing
         #expect(field.text == "so 값으로 줘 ")
     }
 
+    /// Picked while still being typed, before its Space: 내, then back to so.
+    @Test func aWordPickedWhileTypedStays() {
+        let s = session()
+        type("so", s)
+        #expect(s.handle(.cycle, client: field))
+        #expect(field.text == "내")
+        while field.text != "so" { #expect(s.handle(.cycle, client: field)) }
+        type(" rkqtdmfh wnj ", s)
+        #expect(field.text == "so 값으로 줘 ")
+    }
+
+    /// Put back to English, a fixed word is learned as a correction, so it isn't fixed again.
+    @Test func putBackIsLearned() {
+        let s = session()
+        type("so rkqtdmfh wnj ", s)
+        #expect(field.text == "내 값으로 줘 ")
+        field.cursor = 1
+        #expect(s.handle(.cycle, client: field))
+        while !field.text.hasPrefix("so") { #expect(s.handle(.cycle, client: field)) }
+        #expect(s.handle(.enter, client: field))
+        #expect(field.text == "so 값으로 줘 ")
+        #expect(dictionary.correctedOnce("so", app: nil) == .english)
+
+        field.text = ""
+        field.cursor = 0
+        type("so rkqtdmfh wnj ", session())
+        #expect(field.text == "so 값으로 줘 ")
+    }
+
     @Test func notInAStrictApp() {
         type("so rkqtdmfh wnj ", session(policies: AppPolicies(overrides: ["*": .init(conversionThreshold: 0.97)])))
         #expect(!field.text.hasPrefix("내"))
