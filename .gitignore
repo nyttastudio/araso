@@ -6,3 +6,9 @@ build/
 __pycache__/
 tools/data/
 .claude/
+# Noodle runtime state. No slash after .worktrees: Noodle asks git about it before the folder exists,
+# and otherwise adds the line itself, after which it refuses to merge.
+.noodle/
+.worktrees
+# Noodle's backlog, kept local: it marks items done here, and a changed tracked file blocks its next merge.
+/todos.md
