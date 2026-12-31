@@ -818,6 +818,9 @@ private struct KeysPane: View {
                 SeamToggleRow(title: L("Fix typos"),
                               detail: L("A Korean word with one key slipped (치다ㅏㄱ) goes in as the word meant (치다가); Delete right after undoes it. Hold the switch key for guesses either way."),
                               isOn: binding(\.fixSlips))
+                SeamToggleRow(title: L("Fix the first word"),
+                              detail: L("A line's first word typed as English (so) becomes Korean (내) once a Korean word follows it. English before a Korean word can turn too."),
+                              isOn: binding(\.fixPreviousWord))
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .center, spacing: 16) {
                         RowLabel(title: L("Pause"),

@@ -26,6 +26,9 @@ public struct Settings: Codable, Equatable, Sendable {
     /// 치다가), goes in as that word at its end (`SlipGuesser.autoFix`); Delete right after undoes it.
     /// Off, the switch key held still lists the guesses.
     public var fixSlips: Bool = false
+    /// A line's first word that went in as English on keys that are a Korean word too (so, 내) becomes
+    /// that word once a Korean word follows it (`InputSession.fixPreviousWord`).
+    public var fixPreviousWord: Bool = false
     /// Once a day, ask GitHub for the latest release's version (nothing else is sent), and offer
     /// it in the input menu and About when it is newer.
     public var checkForUpdates: Bool = true
@@ -55,11 +58,12 @@ public struct Settings: Codable, Equatable, Sendable {
                 fullWidthDigits: Bool = false, fullWidthSpace: Bool = false, latinLayout: LatinLayout = .qwerty,
                 koreanLayout: KoreanLayout = .dubeolsik, japaneseLayout: LatinLayout? = nil,
                 displayLanguage: String? = nil, fixSlips: Bool = false, zSymbols: Bool = false,
-                korean: Bool = true) {
+                korean: Bool = true, fixPreviousWord: Bool = false) {
         self.korean = korean
         self.displayLanguage = displayLanguage
         self.zSymbols = zSymbols
         self.fixSlips = fixSlips
+        self.fixPreviousWord = fixPreviousWord
         self.latinLayout = latinLayout
         self.koreanLayout = koreanLayout
         self.japaneseLayout = japaneseLayout
@@ -87,6 +91,7 @@ public struct Settings: Codable, Equatable, Sendable {
         pauseKey = value(.pauseKey, rightCommandPause ? .standard : .off)
         returnConfirmsOnly = value(.returnConfirmsOnly, true)
         fixSlips = value(.fixSlips, false)
+        fixPreviousWord = value(.fixPreviousWord, false)
         checkForUpdates = value(.checkForUpdates, true)
         japaneseEngine = value(.japaneseEngine, "apple")
         fullWidthDigits = value(.fullWidthDigits, false)

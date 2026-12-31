@@ -1191,7 +1191,7 @@ extension InputSession {
 }
 
 /// `field` is `text` with only its first letter capitalized, what an app's automatic capitalization does.
-private func capitalizedByTheApp(_ text: String, _ field: String) -> Bool {
+func capitalizedByTheApp(_ text: String, _ field: String) -> Bool {
     guard let first = text.first, first.isASCII, first.isLowercase else { return false }
     return first.uppercased() + text.dropFirst() == field
 }

@@ -2,9 +2,10 @@
 
 - continued: the rest of a Korean word typed right after its beginning (환 + dudgkqslek, #108),
   every top word cut between every two syllables; and what must stay English after Hangul: an
-  English word (삼성 + go) and one with a Korean particle (삼성 + githubdptj).
+  English word (삼성 + github) and one with a Korean particle (삼성 + githubdptj).
 - first: a Korean word that starts the line, with a Korean word after it (so rkqtdmfh → 내 값으로,
-  #49); and an English word that starts the line, with a Korean word after it, which must stay.
+  #49; ARASO_FIX_PREVIOUS=1 for `fixPreviousWord`); and an English word that starts the line, with a
+  Korean word after it, which must stay.
 - numbers: numbers with Korean units, joined by - (30분-1시간) or by nothing (2박3일), #119; and
   names with digits and symbols (utf-8, k8s), which must stay as typed.
 
@@ -43,8 +44,8 @@ def rows(ko_path, en_path):
     yield "continued: English stays", [(f"{b}\t{w}", b + w) for b in BEFORE for w in english]
     yield "continued: English + particle", [(f"{b}\t{w}{keys_for(p)}", b + w + p)
                                             for b in BEFORE[:2] for w in fronts for p in KOREAN]
-    yield "first: Korean word", [(f"{keys_for(w)} {keys_for(a)}", f"{w} {a}") for w in korean[:5000] for a in AFTER]
-    yield "first: English stays", [(f"{w} {keys_for(a)}", f"{w} {a}") for w in english for a in AFTER]
+    yield "first: Korean word", [(f"{keys_for(w)} {keys_for(a)} wnj", f"{w} {a} 줘") for w in korean[:5000] for a in AFTER]
+    yield "first: English stays", [(f"{w} {keys_for(a)} wnj", f"{w} {a} 줘") for w in english for a in AFTER]
 
     numbers = [f"{a}{u}-{b}{u}" for a, b in RANGES for u in UNITS]
     numbers += [f"{a}{u}-{b}{v}" for a, b in RANGES for u, v in PAIRS]

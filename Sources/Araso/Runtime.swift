@@ -82,7 +82,7 @@ final class Runtime {
                                    converter: converter,
                                    japaneseEnabled: settings.japanese, liveConversion: settings.liveConversion,
                                    returnConfirmsOnly: settings.returnConfirmsOnly, fixSlips: settings.fixSlips,
-                                   koreanEnabled: settings.korean)
+                                   koreanEnabled: settings.korean, fixPreviousWord: settings.fixPreviousWord)
         session.replacements = textReplacements
         session.fullWidthDigits = settings.fullWidthDigits
         session.fullWidthSpace = settings.fullWidthSpace

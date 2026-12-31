@@ -151,10 +151,12 @@ case "--type":
     // what ends up in the field, as typed. ARASO_THRESHOLD=0.97: as in a Strict app.
     // ARASO_CAPS_LOCK=1: typed with Caps Lock on (the keys as Shift alone types them), and the
     // keys passed on go in in capitals, as macOS types them. ARASO_FIX_SLIPS=1: with `fixSlips` on.
+    // ARASO_FIX_PREVIOUS=1: with `fixPreviousWord` on (the fix comes with the key after the second word's Space).
     // ARASO_KOREAN=0: with Korean off. `text<TAB>keys`: typed right after that text, as after a click there.
     let withJapanese = args.count > 1 && args[1] == "--japanese"
     let capsLock = ProcessInfo.processInfo.environment["ARASO_CAPS_LOCK"] == "1"
     let withKorean = ProcessInfo.processInfo.environment["ARASO_KOREAN"] != "0"
+    let fixPrevious = ProcessInfo.processInfo.environment["ARASO_FIX_PREVIOUS"] == "1"
     let fixSlips = ProcessInfo.processInfo.environment["ARASO_FIX_SLIPS"] == "1"
     let heuristic = HeuristicEngine(japanese: withJapanese ? JapaneseModel.shared : nil)
     let threshold = ProcessInfo.processInfo.environment["ARASO_THRESHOLD"].flatMap(Double.init)
@@ -170,7 +172,7 @@ case "--type":
                 field.text = String(parts[0])
                 field.cursor = (field.text as NSString).length
             }
-            let session = InputSession(engine: engine, policies: policies, japaneseEnabled: withJapanese, fixSlips: fixSlips, koreanEnabled: withKorean)
+            let session = InputSession(engine: engine, policies: policies, japaneseEnabled: withJapanese, fixSlips: fixSlips, koreanEnabled: withKorean, fixPreviousWord: fixPrevious)
             for ch in keys + " " {
                 let handled = session.handle(ch.isLetter ? .letter(ch) : .printable(ch), client: field, capsLock: capsLock)
                 if !handled { field.insertText(capsLock ? String(ch).uppercased() : String(ch), replacing: nil) } // the app types keys passed on

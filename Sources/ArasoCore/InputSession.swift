@@ -338,6 +338,9 @@ public final class InputSession {
     /// A word that can't be Korean as typed, one slip from a word (`SlipGuesser.autoFix`), goes in as
     /// that word at its end (`Settings.fixSlips`).
     public let fixSlips: Bool
+    /// The line's first word, in as English, becomes Korean once a Korean word follows it
+    /// (`Settings.fixPreviousWord`).
+    public let fixPreviousWord: Bool
     static let slipGuesser = SlipGuesser(korean: .shared)
     private let policies: AppPolicies
     var forced: Language?
@@ -528,7 +531,8 @@ public final class InputSession {
 
     public init(engine: DictionaryEngine, policies: AppPolicies = AppPolicies(),
                 converter: JapaneseConverter? = nil, japaneseEnabled: Bool = false, liveConversion: Bool = false,
-                returnConfirmsOnly: Bool = true, fixSlips: Bool = false, koreanEnabled: Bool = true) {
+                returnConfirmsOnly: Bool = true, fixSlips: Bool = false, koreanEnabled: Bool = true,
+                fixPreviousWord: Bool = false) {
         self.engine = engine
         self.policies = policies
         policy = policies.defaultPolicy
@@ -538,6 +542,7 @@ public final class InputSession {
         self.liveConversion = liveConversion
         self.returnConfirmsOnly = returnConfirmsOnly
         self.fixSlips = fixSlips
+        self.fixPreviousWord = fixPreviousWord
         if japaneseEnabled || policies.turnsJapaneseOn, let model = JapaneseModel.shared {
             japaneseSegmenter = JapaneseSegmenter(english: EnglishModel.shared, japanese: model)
         }
@@ -692,6 +697,11 @@ public final class InputSession {
         // other switch keys arrive as `.cycle` only where they are chosen.
         let switchesLanguage = key == .cycle || (key == .escape && policy.switchKeys.contains(.escape) && vimMode == nil)
         if switchesLanguage, keys.isEmpty { adoptAppCapitals(client) }
+        switch key {
+        case .letter: fixFirstWord(client)
+        case .printable(let ch) where ch != " " && listed == nil: fixFirstWord(client)
+        default: break
+        }
         let pending = lastCommit
         lastCommit = nil
         // Return in the readings a switch key just listed keeps the one shown, as in the candidate

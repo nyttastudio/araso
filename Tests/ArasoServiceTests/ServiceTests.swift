@@ -369,6 +369,12 @@ final class Harness {
         #expect(h.ui?.typoFixed == nil)
     }
 
+    @Test func theFirstWordIsFixedByTheNext() throws {
+        let h = try Harness(settings: #"{"fixPreviousWord": true}"#)
+        h.type("so rkqtdmfh wnj ")
+        #expect(h.document.text == "내 값으로 줘 ")
+    }
+
     @Test func rightAltTapSwitchesTheWordJustCommitted() throws {
         let h = try Harness()
         h.type("hello ")

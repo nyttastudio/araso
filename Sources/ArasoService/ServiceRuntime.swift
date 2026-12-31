@@ -165,7 +165,7 @@ public final class ServiceRuntime {
                                    converter: converter,
                                    japaneseEnabled: settings.japanese, liveConversion: settings.liveConversion,
                                    returnConfirmsOnly: settings.returnConfirmsOnly, fixSlips: settings.fixSlips,
-                                   koreanEnabled: settings.korean)
+                                   koreanEnabled: settings.korean, fixPreviousWord: settings.fixPreviousWord)
         session.replacements = replacements.entries
         session.fullWidthDigits = settings.fullWidthDigits
         session.fullWidthSpace = settings.fullWidthSpace

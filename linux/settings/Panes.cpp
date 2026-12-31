@@ -314,6 +314,10 @@ void BuildKeys() {
           [](bool on) { ChangeSettings([on](Json &s) { s.set("fixSlips", on); }); });
     Note(T("A Korean word with one key slipped (치다ㅏㄱ) goes in as the word meant (치다가); Delete right after undoes it. Hold the switch key for guesses either way."), 20);
 
+    Check(T("Fix the first word"), settings["fixPreviousWord"].asBool(false), true,
+          [](bool on) { ChangeSettings([on](Json &s) { s.set("fixPreviousWord", on); }); });
+    Note(T("A line's first word typed as English (so) becomes Korean (내) once a Korean word follows it. English before a Korean word can turn too."), 20);
+
     Heading(T("Pause"));
     // Off, the right-hand taps (Ctrl plays ⌘'s part, Super ⌃'s), and a recorded shortcut.
     QStringList items = {T("Off"), T("Right Ctrl tap (한자 on Korean keyboards)"), T("Right Alt tap"), T("Right Shift tap"),
