@@ -140,6 +140,15 @@ public final class SplittingEngine: DecisionEngine, @unchecked Sendable {
 
     public func decide(_ keys: String, context: DecisionContext) -> Decision {
         if let decision = decideJoined(keys, context: context) { return decision }
+        // The rest of a Korean word typed straight after its beginning (환 + dudgkqslek, 환영합니다):
+        // no English in it to split off (dud합니다), and Korean came before, whatever was forgotten.
+        if context.korean, !context.hangulBefore.isEmpty, let rest = continues(context.hangulBefore, keys) {
+            var context = context
+            context.previousLanguage = .korean
+            context.earlierLanguage = nil
+            if rest == .word, context.nudge == nil { context.nudge = .korean }
+            return base.decide(keys, context: context)
+        }
         // English word + particle, Korean (github에) or with Japanese on Japanese (githubで),
         // when that reading beats the whole token in one language. Before English + Korean
         // word: beautywo is beauty + を, not beau + 쇼재.
@@ -160,6 +169,24 @@ public final class SplittingEngine: DecisionEngine, @unchecked Sendable {
                             explanation: "split \(mixed.english)+\(mixed.korean)")
         }
         return base.decide(keys, context: context)
+    }
+
+    enum Continuation { case word, particle }
+
+    /// How `keys` go on from the Hangul they are typed straight after: a word of the lists runs
+    /// across (환 + 영합니다, with or without a particle or ending after it), or the Hangul is a word
+    /// and the keys its particle (이것 + 도). Nil when they make neither.
+    func continues(_ before: String, _ keys: String) -> Continuation? {
+        guard let composed = HangulComposer.compose(keys: keys), composed.strayJamo.isEmpty, !composed.syllables.isEmpty else { return nil }
+        let rest = Array(composed.text)
+        for cut in stride(from: rest.count, through: 1, by: -1)
+        where cut == rest.count || MixedWord.suffixes.contains(String(rest[cut...])) {
+            if korean.isVocabularyWord(before + String(rest[..<cut])) { return .word }
+        }
+        guard MixedWord.suffixes.contains(composed.text) || composed.text == "며" else { return nil }
+        // After any Hangul where the keys are no everyday English word: the lists lack many a verb's
+        // stem (골랐으 + 면, 기억하 + 며: aus, au), and 삼성go may well be meant.
+        return korean.isVocabularyWord(before) || (english.level(keys.lowercased()) ?? 99) > EnglishModel.extraLevel ? .particle : nil
     }
 
     /// A word that kept the digits and `-`/`_` typed into it (`InputSession`: k8s, utf-8, 안녕1),

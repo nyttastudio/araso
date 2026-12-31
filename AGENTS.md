@@ -100,6 +100,10 @@ guards; an entry limited to apps applies to the keys as a whole, by `DecisionCon
   (`TM`, `EU`) needs an unseen syllable (`뗘`) and a known word after it. Fix a wrong split there,
   by the scores or the word lists, not with a rule for the case; the weights were tuned with
   `tools/eval_particles.py` and the wrong-split checks below.
+- Keys typed straight after Hangul (`DecisionContext.hangulBefore`, read when a word starts, empty in a URL and
+  after a mid-word split) that go on from it (`SplittingEngine.continues`: a listed word runs across, 환 + 영합니다,
+  or they are its particle or ending, 골랐으 + 면) aren't split and are judged as after Korean, nudged where a word
+  runs across. An everyday English word there (너an, 삼성go) still wins or needs the Hangul to be a listed word.
 - `HeuristicEngine` scores the keys per keystroke as English, Korean and Japanese, then nudges
   toward the previous word's language (or, when a single foreign word sits inside a sentence of
   another language — `[A, A, B]` with `A != B`, `DecisionContext.earlierLanguage` from

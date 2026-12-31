@@ -72,9 +72,13 @@ public struct DecisionContext: Sendable {
     public var japanese: Bool
     /// Korean is a reading here: false with it off in the settings or the app (`AppPolicy.korean`).
     public var korean: Bool
+    /// The Hangul the word is typed straight after, no space between (the 환 of 환 + dudgkqslek):
+    /// `SplittingEngine` reads the keys as the rest of that word when they make one.
+    public var hangulBefore: String
 
     public init(previousLanguage: Language? = nil, earlierLanguage: Language? = nil, partial: Bool = false,
-                nudge: Language? = nil, app: String? = nil, japanese: Bool = true, korean: Bool = true) {
+                nudge: Language? = nil, app: String? = nil, japanese: Bool = true, korean: Bool = true,
+                hangulBefore: String = "") {
         self.previousLanguage = previousLanguage
         self.earlierLanguage = earlierLanguage
         self.partial = partial
@@ -82,6 +86,7 @@ public struct DecisionContext: Sendable {
         self.app = app
         self.japanese = japanese
         self.korean = korean
+        self.hangulBefore = hangulBefore
     }
 }
 
