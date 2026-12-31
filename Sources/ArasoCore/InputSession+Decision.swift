@@ -370,7 +370,7 @@ extension InputSession {
     }
 
     /// Decides the current word, learns an Esc override, and resets the buffer.
-    func finishWord() -> (keys: String, text: String, language: Language, decided: Language) {
+    func finishWord() -> (keys: String, text: String, language: Language, decided: Language, picked: Bool) {
         let (engineChoice, committedDecision) = committedDecision()
         let language = forced ?? pinned ?? engineChoice
         if language != .japanese { dropNMarker() }
@@ -388,7 +388,7 @@ extension InputSession {
         liveSuppressed = false
         liveKept = nil
         noteBrackets(in: text)
-        let word = (keys, text, language, decided)
+        let word = (keys, text, language, decided, forced != nil && forcedByUser)
         pushSentenceLanguage(language)
         keys = ""
         forced = nil
@@ -546,7 +546,8 @@ extension InputSession {
                                            language: commit.language, text: commit.text + old.boundary,
                                            boundary: old.boundary, location: old.location, previous: old.previous,
                                            learns: old.learns, typedBoundary: old.typedBoundary,
-                                           guessed: commit.guessed, fixedTo: old.fixedTo)
+                                           guessed: commit.guessed, fixedTo: old.fixedTo,
+                                           picked: old.picked || commit.firstText != nil)
             for i in recent.indices where i > line.index { recent[i] = recent[i].moved(by: delta) }
             return
         }

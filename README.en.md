@@ -394,6 +394,15 @@ the next key is hit. Composed as Hangul, that leaves loose jamo (`clekkr` → `�
   learned. A fix left in place teaches nothing.
 - Picking a guess for keys the dictionary remembers forgets them ("Reset"): they are fixed again.
 
+### Fixing the first word
+
+A line's first word has no word before it to tell English and Korean on the same keys apart (`so`/`내`, `to`/`새`).
+**Fix the first word** (Settings → Keys, `fixPreviousWord`, off by default) goes by the word after it: type
+`so rkqtdmfh` (`so 값으로`), Space, and the next letter or symbol turns it into `내 값으로` (Return doesn't). Only the first word of a line, with a
+Space after both words. Not a word switched with a switch key, one the dictionary knows, in a URL, in a Strict app, or
+where the app doesn't let Araso read the text. An English first word before Korean (`go 했어요`) can turn too, which is
+why it is off by default. To turn a wrong one back, put the caret on it and press a language switch key.
+
 ### Undo after commit, and learning
 
 Right after a word is committed with Space or punctuation (or only confirmed with Return), a language switch key switches it to its
@@ -589,6 +598,7 @@ can't be read is skipped on its own, and a copy of the file as it was is kept as
 | `liveConversion` | off | While you type a Japanese phrase, show its top kanji candidate (`今日はいい天気でs`); Return commits it as shown. Like macOS Live Conversion. |
 | `returnConfirmsOnly` | on | Return on an underlined word only confirms it. Off, the app gets that Return too (a Japanese phrase is still only confirmed). |
 | `fixSlips` | off | A word one slipped key away from a Korean word, which can't be Korean as typed, goes in as that word at its end ([typo guesses](#typo-guesses)). Delete right after undoes it. |
+| `fixPreviousWord` | off | A line's first word that went in as English becomes Korean when a Korean word follows it (`so rkqtdmfh` → `내 값으로`, [fixing the first word](#fixing-the-first-word)). |
 | `pauseKey` | `"rightCommand"` | The pause key (see [Pause](#pause)): `"rightCommand"`, `"rightOption"`, `"rightShift"` or `"rightControl"` tapped alone, `"off"`, or a shortcut such as `{ "keyCode": 35, "modifiers": ["control", "option"], "key": "P" }`. The older `"rightCommandPause": false` reads as `"off"`. |
 | `fullWidthDigits` | off | Numbers after Japanese come out full-width (`１２３`, `０３－１２３４` in addresses and phone numbers), underlined, with Space offering `123` (half-width) or conversions like `三月`. |
 | `fullWidthSpace` | off | Space after Japanese types a full-width space (`　`). ⇧Space types the other width (full-width while this is off). |

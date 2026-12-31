@@ -380,7 +380,7 @@ extension InputSession {
         finalize(Committed(keys: commit.keys, decided: commit.decided, committedAs: commit.language,
                            language: commit.language, text: commit.text, boundary: commit.boundary,
                            location: commit.location, previous: commit.previous, learns: commit.learns,
-                           typedBoundary: commit.typedBoundary))
+                           typedBoundary: commit.typedBoundary, picked: commit.picked || commit.firstText != nil))
         fixAfterArrow = (commit, right)
         return true
     }
@@ -479,7 +479,8 @@ extension InputSession {
         noteRun(text)
         lastCommit = Committed(keys: word.keys, decided: word.decided, committedAs: word.language,
                                language: word.language, text: text, boundary: boundary,
-                               location: location, previous: previous, learns: !inURLRun, typedBoundary: typed)
+                               location: location, previous: previous, learns: !inURLRun, typedBoundary: typed,
+                               picked: word.picked)
         return true
     }
 
@@ -1086,7 +1087,8 @@ extension InputSession {
                                   text: word + boundary, boundary: piece.boundary,
                                   location: location, previous: nil, learns: piece.learns,
                                   typedBoundary: piece.typedBoundary,
-                                  guessed: language == piece.language ? piece.guessed : nil, fixedTo: piece.fixedTo)
+                                  guessed: language == piece.language ? piece.guessed : nil, fixedTo: piece.fixedTo,
+                                  picked: i < fixing.count && fixing.chosen)
             updated.append(entry)
             location += utf16(entry.text)
         }
@@ -1191,7 +1193,7 @@ extension InputSession {
 }
 
 /// `field` is `text` with only its first letter capitalized, what an app's automatic capitalization does.
-private func capitalizedByTheApp(_ text: String, _ field: String) -> Bool {
+func capitalizedByTheApp(_ text: String, _ field: String) -> Bool {
     guard let first = text.first, first.isASCII, first.isLowercase else { return false }
     return first.uppercased() + text.dropFirst() == field
 }

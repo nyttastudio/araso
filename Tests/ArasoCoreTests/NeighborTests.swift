@@ -3,7 +3,7 @@ import Testing
 @testable import ArasoCore
 
 /// Words the text around them decides: the rest of a word typed right after Hangul (#108), a line's
-/// first word with a Korean word after it (#49), numbers with Korean units (#119). What doesn't come
+/// first word with a Korean word after it (#49, `FirstWordTests`), numbers with Korean units (#119). What doesn't come
 /// out right yet is a known issue, which fails once it does: take the mark off then.
 /// `tools/eval_neighbors.py` counts the same over the word lists.
 @MainActor @Suite struct NeighborTests {
@@ -60,11 +60,7 @@ import Testing
         #expect(field.text == "환영합니다 ")
     }
 
-    @Test func aKoreanWordStartsTheLine() {
-        withKnownIssue("#49") { #expect(typed("so rkqtdmfh wnj") == "내 값으로 줘") }
-    }
-
-    @Test(arguments: [("Eh qkRna wnj", "또 바꿈 줘"), ("so what", "so what"), ("PR so rkqtdmfh", "PR so 값으로")])
+    @Test(arguments: [("so rkqtdmfh wnj", "so 값으로 줘"), ("Eh qkRna wnj", "또 바꿈 줘"), ("so what", "so what"), ("PR so rkqtdmfh", "PR so 값으로")])
     func theLinesFirstWord(keys: String, want: String) {
         #expect(typed(keys) == want)
     }

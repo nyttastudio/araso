@@ -301,6 +301,8 @@
 "Typo fixed" = "오타 고침";
 "Fix typos" = "오타 고치기";
 "A Korean word with one key slipped (치다ㅏㄱ) goes in as the word meant (치다가); Delete right after undoes it. Hold the switch key for guesses either way." = "키 하나가 꼬인 한국어 단어(치다ㅏㄱ)를 원래 단어(치다가)로 넣습니다. 바로 Delete를 누르면 되돌립니다. 켜든 끄든 바꾸기 키를 길게 누르면 추측이 나옵니다.";
+"Fix the first word" = "첫 단어 고치기";
+"A line's first word typed as English (so) becomes Korean (내) once a Korean word follows it. English before a Korean word can turn too." = "줄의 첫 단어가 영어로 들어갔어도(so) 다음 단어가 한국어면 한국어로(내) 고칩니다. 한국어 앞에 일부러 쓴 영어가 바뀔 때도 있습니다.";
 
 /* 설정 창 정리 */
 "Which language each word is decided as." = "단어마다 어느 언어로 판단할지 정합니다.";

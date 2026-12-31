@@ -248,6 +248,10 @@ void BuildKeys() {
           [](bool on) { ChangeSettings([on](Json &s) { s.set("fixSlips", on); }); });
     Note(L("A Korean word with one key slipped (치다ㅏㄱ) goes in as the word meant (치다가); Delete right after undoes it. Hold the switch key for guesses either way."), S(20));
 
+    Check(L("Fix the first word"), settings["fixPreviousWord"].asBool(false), true,
+          [](bool on) { ChangeSettings([on](Json &s) { s.set("fixPreviousWord", on); }); });
+    Note(L("A line's first word typed as English (so) becomes Korean (내) once a Korean word follows it. English before a Korean word can turn too."), S(20));
+
     Heading(L("Pause"));
     // Off, the right-hand taps (Ctrl plays ⌘'s part on Windows), and a recorded shortcut. Right Win
     // is listed only for a settings file that has it: a tap opens Windows' search and never pauses
