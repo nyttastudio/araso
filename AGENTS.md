@@ -445,6 +445,9 @@ runtime.
     English, and diff the decisions. `araso-cli --split` prints `ParticleSplitter.scored`'s detail.
   - For English + particle, `tools/eval_particles.py` types word × particle through a session
     (`araso-cli --type`) and reports accuracy per kind, plus words that must stay English.
+  - For a word its neighbors decide (typed on after Hangul, a line's first word, numbers with units),
+    `tools/eval_neighbors.py` counts wrong ones, and the English that must stay beside them;
+    `NeighborTests` holds the open cases as known issues.
   - The CLI only shows the engine's decision, so also test through a session: an earlier split
     looked right in the CLI but never reached real typing.
 - **Install refreshes:** after a reinstall, the input menu keeps its old list until
