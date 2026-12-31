@@ -461,6 +461,8 @@ public final class InputSession {
     var startsAfterHangul = true
     /// The syllables the word being typed starts straight after (`DecisionContext.hangulBefore`).
     var hangulBefore = ""
+    /// The word being typed starts straight after a digit (`DecisionContext.digitBefore`).
+    var digitBefore = false
     /// Digits and symbols the app just typed for us, one after another, and where they start:
     /// a switch key right after them makes them Japanese (123 → １２３, [ → 「), and a Japanese
     /// phrase typed right after digits converts with them (3ji → 3時).
@@ -819,6 +821,7 @@ public final class InputSession {
                 inURLRun = Self.hasURLMarker(before)
                 startsAfterHangul = before.last.map(Self.isHangul) ?? true
                 hangulBefore = inURLRun ? "" : String(before.reversed().prefix { ("가"..."힣").contains($0) }.reversed())
+                digitBefore = !inURLRun && before.last.map { $0.isASCII && $0.isNumber } == true
             }
             addedNMarker = false
             pinned = nil

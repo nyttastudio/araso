@@ -78,7 +78,8 @@ guards; an entry limited to apps applies to the keys as a whole, by `DecisionCon
   (`githubで`), and a word that kept digits, `-` or `_` (`decideJoined`: k8s, utf-8, 안녕1, mp3 + 를, read piece by piece,
   each English unless its Korean score leads its English one over all its keys by `Weights.identifierCost`,
   plus `oneSyllableInIdentifier` for one syllable not counted around a number (`numberWords`: 제1장, 3월5일),
-  tuned on #39's kind of data: cmd0, en_s2c, src_dir stay as typed, 옵션1, 보고서_최종 don't; `InputSession`
+  tuned on #39's kind of data: cmd0, en_s2c, src_dir stay as typed, 옵션1, 보고서_최종 don't; the first letters count too when a
+  digit stands before the word, `DecisionContext.digitBefore`: 30분-1시간, 2박3일, and `SplittingEngine.units` stay English after a digit, 5cm를, 16gb, `counters` Korean, 5초; `InputSession`
   keeps them in a word shown as English or Korean, kana still waiting for a vowel, or a single letter,
   instead of committing; not on 3-set). Its decisions have confidence 0.98 (`SplittingEngine.confidence`), above Strict
   (0.97), so they split in a strict app too.

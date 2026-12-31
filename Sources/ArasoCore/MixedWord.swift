@@ -140,6 +140,14 @@ public final class SplittingEngine: DecisionEngine, @unchecked Sendable {
 
     public func decide(_ keys: String, context: DecisionContext) -> Decision {
         if let decision = decideJoined(keys, context: context) { return decision }
+        if context.digitBefore, context.korean, let (unit, particle) = unit(keys) {
+            return Decision(language: particle.isEmpty ? .english : .mixed, confidence: Self.confidence,
+                            output: unit + particle, explanation: "unit \(unit) after a number")
+        }
+        if context.digitBefore, let counter = counter(keys, context: context) {
+            return Decision(language: .korean, confidence: Self.confidence, output: counter,
+                            explanation: "counter \(counter) after a number")
+        }
         // The rest of a Korean word typed straight after its beginning (환 + dudgkqslek, 환영합니다):
         // no English in it to split off (dud합니다), and Korean came before, whatever was forgotten.
         if context.korean, !context.hangulBefore.isEmpty, let rest = continues(context.hangulBefore, keys) {
@@ -203,6 +211,7 @@ public final class SplittingEngine: DecisionEngine, @unchecked Sendable {
         // front that is also romaji (pa-tigakita, ra-men) doesn't.
         let segments = keys.split(whereSeparator: Self.joinsWord).map(String.init)
         if base.language == .japanese, RomajiComposer.compose(keys).strayLetters == 0,
+           !(context.digitBefore && segments.first.flatMap { counter($0, context: context) } != nil),
            (context.previousLanguage?.sentenceLanguage == .japanese
                || !(segments.first.map { $0.count >= 3 && english.isKnownWord($0) } ?? false)),
            !segments.allSatisfy(english.isKnownWord) { return base }
@@ -218,9 +227,15 @@ public final class SplittingEngine: DecisionEngine, @unchecked Sendable {
         for (index, piece) in pieces.enumerated() {
             guard piece.letters else { output += piece.text; continue }
             let beforeDigit = pieces.indices.contains(index + 1) && pieces[index + 1].text.first?.isNumber == true
-            let afterDigit = index > 0 && pieces[index - 1].text.last?.isNumber == true
-            if context.korean, readsAsKoreanPiece(piece.text, beforeDigit: beforeDigit, afterDigit: afterDigit,
-                                  afterEnglish: previous == .english, atEnd: index == pieces.count - 1) {
+            let afterDigit = index > 0 ? pieces[index - 1].text.last?.isNumber == true : context.digitBefore
+            if context.korean, afterDigit, let (unit, particle) = unit(piece.text), particle.isEmpty || index == pieces.count - 1 {
+                output += unit + particle
+                languages.insert(.english)
+                if !particle.isEmpty { languages.insert(.korean) }
+                previous = .english
+            } else if context.korean, afterDigit && counter(piece.text, context: context) != nil
+                        || readsAsKoreanPiece(piece.text, beforeDigit: beforeDigit, afterDigit: afterDigit,
+                                              afterEnglish: previous == .english, atEnd: index == pieces.count - 1) {
                 output += HangulComposer.composeRuns(piece.text)
                 languages.insert(.korean)
                 previous = .korean
@@ -285,6 +300,35 @@ public final class SplittingEngine: DecisionEngine, @unchecked Sendable {
     /// Syllables written right before a number (제1장, 주3회, 표1): Tatoeba's Korean has 제 and 주
     /// there, and documents number 표, 장, 절, 항, 조 and 호.
     static let numberWords: Set<String> = ["제", "주", "표", "장", "절", "항", "조", "호"]
+
+    /// Units and endings of numbers whose keys are also a Korean syllable (5cm as 5츠, 16gb as 16휴,
+    /// 10th as 10소). Not those whose syllable counts too: wh (조), vh (포).
+    static let units: Set<String> = ["cm", "gb", "tb", "db", "ghz", "em", "fps", "rpm", "th"]
+
+    /// Counters whose keys are an acronym or kana too (ch, ro, eo): what they are after a digit.
+    static let counters: Set<String> = ["초", "개", "대"]
+
+    private func counter(_ keys: String, context: DecisionContext) -> String? {
+        guard context.korean, !KoreanLayout.current.isSebeolsik, context.previousLanguage?.sentenceLanguage != .japanese,
+              keys == keys.lowercased(), let text = HangulComposer.compose(keys: keys)?.text, Self.counters.contains(text) else { return nil }
+        return text
+    }
+
+    /// `keys`, typed after a digit, as one of `units`, alone or with a particle (cm를), unless they
+    /// are a Korean word (5유로, not 5db로).
+    private func unit(_ keys: String) -> (unit: String, particle: String)? {
+        guard !KoreanLayout.current.isSebeolsik else { return nil }
+        if Self.units.contains(keys.lowercased()) { return (keys, "") }
+        guard let whole = HangulComposer.compose(keys: keys), !korean.isVocabularyWord(whole.text) else { return nil }
+        for length in 2...3 where length < keys.count && Self.units.contains(keys.prefix(length).lowercased()) {
+            let rest = String(keys.dropFirst(length))
+            guard rest.first.map(DubeolsikLayout.startsSyllable) == true,
+                  let particle = HangulComposer.compose(keys: rest), particle.strayJamo.isEmpty,
+                  MixedWord.suffixes.contains(particle.text) else { continue }
+            return (String(keys.prefix(length)), particle.text)
+        }
+        return nil
+    }
 
     /// A particle making up `keys` or starting one letter into it (fmf: 를, sdp: s + 에), unless
     /// `keys` is an English word.

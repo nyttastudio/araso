@@ -65,9 +65,25 @@ import Testing
         #expect(typed(keys) == want)
     }
 
-    @Test(arguments: [("30qns-1tlrks", "30분-1시간"), ("2qkr3dlf", "2박3일"), ("2tl3qns", "2시3분")])
+    /// The letters after a number count it from the first on, not only inside the word (#119).
+    @Test(arguments: [("30qns-1tlrks", "30분-1시간"), ("2qkr3dlf", "2박3일"), ("2tl3qns", "2시3분"), ("3tl30qnsdp", "3시30분에"),
+                      ("1dnjf1dlf-2dnjf3dlf", "1월1일-2월3일"), ("3aks-5aksdnjs", "3만-5만원")])
     func numbersWithKoreanUnits(keys: String, want: String) {
-        withKnownIssue("#119") { #expect(typed(keys) == want) }
+        #expect(typed(keys) == want)
+    }
+
+    /// Units whose keys are a syllable too stay English after a number (not 5츠, 16휴), with a
+    /// particle too, but not where the keys are a Korean word (5유로: db + 로).
+    @Test(arguments: [("5cm", "5cm"), ("1.5cmfmf", "1.5cm를"), ("16gb", "16gb"), ("30fps-60fpsfh", "30fps-60fps로"), ("10th", "10th"),
+                      ("5th-gen", "5th-gen"), ("5dbfh", "5유로"), ("5emfja", "5드럼"), ("5theo", "5소대"), ("1whdnjs", "1조원"),
+                      ("5ch", "5초"), ("1ro-2ro", "1개-2개"), ("1qns30ch", "1분30초"), ("5CH", "5CH")])
+    func unitsAfterNumbers(keys: String, want: String) {
+        #expect(typed(keys) == want)
+    }
+
+    /// Only after a number: elsewhere the keys read as before.
+    @Test func unitsOnlyAfterNumbers() {
+        #expect(typed("rkqtdmfh em") == "값으로 드")
     }
 
     @Test(arguments: ["utf-8", "k8s", "src_dir", "cmd0", "24h-48h", "5kg-10kg"])
