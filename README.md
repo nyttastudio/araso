@@ -71,7 +71,7 @@ Hello, worldhasaishonopuroguramudesu␣.           →  Hello, worldは最初の
 
 일본에 살면서 한국어·영어·일본어를 매일 섞어 씁니다. 입력 소스가 셋이다 보니 전환 키를 누르는 일도, 엉뚱한
 언어로 쳐 버리는 일도 잦았습니다. 그러다 일본어와 영어를 전환 없이 섞어 치는
-[Meltype](https://github.com/yksr-melt/Meltype)에서 영감을 받아, 세 언어를 한 번에 다루는 입력기를 만들었습니다.
+[Meltype](https://github.com/meltype/Meltype)에서 영감을 받아, 세 언어를 한 번에 다루는 입력기를 만들었습니다.
 
 ## 설치
 

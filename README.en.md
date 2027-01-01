@@ -71,7 +71,7 @@ Hello, worldhasaishonopuroguramudesu␣.           →  Hello, worldは最初の
 
 I live in Japan and mix Korean, English and Japanese every day. With three input sources, I was
 forever pressing the switch key, or typing a word in the wrong language. Then
-[Meltype](https://github.com/yksr-melt/Meltype), which mixes Japanese and English without switching,
+[Meltype](https://github.com/meltype/Meltype), which mixes Japanese and English without switching,
 inspired me to build one input method for all three.
 
 ## Install
