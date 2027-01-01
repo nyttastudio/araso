@@ -33,6 +33,8 @@ extension InputSession {
             /// (`text`), and a fix switched away from here is learned so it isn't made again.
             var guessed: String?
             var fixedTo: String?
+            /// As the word's `Committed.digitBefore`.
+            var digitBefore = false
 
             /// The piece in `language`: the guess it went in as in its own, else its keys' reading.
             func reading(as language: Language, _ keysReading: (String, Language) -> String) -> String {
@@ -119,13 +121,13 @@ extension InputSession {
             Fixing.Piece(keys: entry.keys, decided: entry.decided, language: entry.language,
                          text: String(entry.text.dropLast(entry.boundary.count)), boundary: entry.boundary,
                          typedBoundary: entry.typedBoundary, learns: entry.learns,
-                         guessed: entry.guessed, fixedTo: entry.fixedTo)
+                         guessed: entry.guessed, fixedTo: entry.fixedTo, digitBefore: entry.digitBefore)
         }
         func intact(_ entry: Committed) -> Bool {
             client.text(in: NSRange(location: entry.location, length: utf16(entry.text))) == entry.text
         }
         let next = asIs ? entry.language
-            : entry.language.next(for: entry.keys, japanese: japaneseEnabled, korean: koreanEnabled, splits: engineSplits(entry.keys))
+            : entry.language.next(for: entry.keys, japanese: japaneseEnabled, korean: koreanEnabled, splits: engineSplits(entry.keys, digitBefore: entry.digitBefore))
         guard asIs || next != entry.language else { return false }
         // The words after it, while each follows the one before and is as it went in. Only when the
         // word's own space or symbol is as it went in too (`touchedEntry` checks the word alone, all a
@@ -243,11 +245,11 @@ extension InputSession {
         }
         var pending = Committed(keys: entry.keys, decided: entry.decided, committedAs: entry.language,
                                 language: entry.language, text: text, boundary: "", location: entry.location,
-                                previous: entry.previous, learns: entry.learns)
+                                previous: entry.previous, learns: entry.learns, digitBefore: entry.digitBefore)
         pending.inLine = (index, utf16(text))
         guard let changed = cycle(pending, client: client) else { return false }
         lastCommit = changed
-        readings = readings(of: changed.keys, as: changed.language, decided: changed.decided, rendered: committedReading)
+        readings = readings(of: changed.keys, as: changed.language, decided: changed.decided, digitBefore: changed.digitBefore)
         readings?.numbered = true
         return true
     }
@@ -289,7 +291,7 @@ extension InputSession {
               let original = client.text(in: marked) ?? (utf16(shownWord) == marked.length ? shownWord : nil)
         else { return false }
         let piece = Fixing.Piece(keys: keys, decided: committedLanguage(), language: shown, text: original,
-                                 boundary: "", typedBoundary: nil, learns: !inURLRun, typed: true)
+                                 boundary: "", typedBoundary: nil, learns: !inURLRun, typed: true, digitBefore: digitBefore)
         fixing = Fixing(start: marked.location, original: original, end: NSMaxRange(marked), markOriginal: original,
                         shown: original, firstEntry: recent.count, pieces: [piece], trailing: "", language: shown)
         fixing?.chosen = forced != nil && forcedByUser && !switchLearned // learned already, for the keys it was picked on
@@ -330,7 +332,7 @@ extension InputSession {
         let piece = Fixing.Piece(keys: commit.keys, decided: commit.decided, language: commit.language,
                                  text: String(commit.text.dropLast(commit.boundary.count)), boundary: commit.boundary,
                                  typedBoundary: commit.typedBoundary, learns: commit.learns, typed: true,
-                                 guessed: commit.guessed, fixedTo: commit.fixedTo)
+                                 guessed: commit.guessed, fixedTo: commit.fixedTo, digitBefore: commit.digitBefore)
         forgetRecent(from: commit.location)
         // The boundary is marked only where a switch changes it (3-set's symbol) or where what is taken
         // away has to end at the caret (`marksFromCaret`).
@@ -380,7 +382,8 @@ extension InputSession {
         finalize(Committed(keys: commit.keys, decided: commit.decided, committedAs: commit.language,
                            language: commit.language, text: commit.text, boundary: commit.boundary,
                            location: commit.location, previous: commit.previous, learns: commit.learns,
-                           typedBoundary: commit.typedBoundary, picked: commit.picked || commit.firstText != nil))
+                           typedBoundary: commit.typedBoundary, picked: commit.picked || commit.firstText != nil,
+                           digitBefore: commit.digitBefore))
         fixAfterArrow = (commit, right)
         return true
     }
@@ -480,7 +483,7 @@ extension InputSession {
         lastCommit = Committed(keys: word.keys, decided: word.decided, committedAs: word.language,
                                language: word.language, text: text, boundary: boundary,
                                location: location, previous: previous, learns: !inURLRun, typedBoundary: typed,
-                               picked: word.picked)
+                               picked: word.picked, digitBefore: digitBefore)
         return true
     }
 
@@ -754,7 +757,7 @@ extension InputSession {
         let piece = fixing.pieces[0]
         let rest = String(piece.keys.dropFirst(cut))
         let language = fixing.restLanguage ?? restLanguage(fixing, rest)
-        fixing.settled += leadReading(fixing, fixing.lead) + committedReading(clauseKeys(fixing), as: fixing.language)
+        fixing.settled += leadReading(fixing, fixing.lead) + committedReading(clauseKeys(fixing), as: fixing.language, digitBefore: clauseAfterDigit(fixing))
         fixing.pieces[0] = Fixing.Piece(keys: rest, decided: language, language: language,
                                         text: committedReading(rest, as: language), boundary: piece.boundary,
                                         typedBoundary: piece.typedBoundary, learns: false)
@@ -865,7 +868,7 @@ extension InputSession {
     private func clauseCycle(_ fixing: Fixing) -> [Language] {
         if fixing.count == 1 {
             let keys = clauseKeys(fixing)
-            return fixing.language.cycle(for: keys, japanese: japaneseEnabled, korean: koreanEnabled, splits: engineSplits(keys))
+            return fixing.language.cycle(for: keys, japanese: japaneseEnabled, korean: koreanEnabled, splits: engineSplits(keys, digitBefore: clauseAfterDigit(fixing)))
         }
         let cycles = fixing.pieces.prefix(fixing.count).enumerated().map { i, word in
             word.language.cycle(for: i == 0 ? clauseKeys(fixing) : word.keys, japanese: japaneseEnabled, korean: koreanEnabled, splits: false)
@@ -878,6 +881,9 @@ extension InputSession {
         let keys = fixing.pieces[0].keys
         return String(keys.prefix(fixing.cut ?? keys.count).dropFirst(fixing.lead))
     }
+
+    /// Whether a digit stands right before the clause.
+    private func clauseAfterDigit(_ fixing: Fixing) -> Bool { fixing.lead == 0 && fixing.pieces[0].digitBefore }
 
     /// The reading a part of the first piece keeps outside the clause: as it went in, a mixed word's
     /// keys as typed (its split is no use on a part).
@@ -931,7 +937,7 @@ extension InputSession {
                 let rest = String(piece.keys.dropFirst(cut))
                 let restReading = fixing.restLanguage ?? restLanguage(fixing, rest)
                 fixing.restLanguage = restReading
-                let headText = committedReading(clauseKeys(fixing), as: fixing.language)
+                let headText = committedReading(clauseKeys(fixing), as: fixing.language, digitBefore: clauseAfterDigit(fixing))
                 clause.length = utf16(headText)
                 text += headText + committedReading(rest, as: restReading)
                 language = restReading
@@ -941,7 +947,7 @@ extension InputSession {
                 clause.length = utf16(text) - clause.location
             } else if i < fixing.count {
                 language = fixing.language
-                text += (i == 0 ? fixing.kanji : nil) ?? piece.reading(as: language, committedReading)
+                text += (i == 0 ? fixing.kanji : nil) ?? piece.reading(as: language) { self.committedReading($0, as: $1, digitBefore: piece.digitBefore) }
                 clause.length = utf16(text) - clause.location
                 if i == 0, fixing.kanji != nil, let conversion {
                     // The clause being converted is drawn thick, as in kanji conversion.
@@ -1014,9 +1020,9 @@ extension InputSession {
         if fixing.cut != nil || (fixing.lead > 0 && fixing.count == 1) {
             let head = clauseKeys(fixing)
             let own = engine.decide(head, context: DecisionContext(app: app, japanese: japaneseEnabled, korean: koreanEnabled)).language
-            return readings(of: head, as: fixing.language, decided: own, rendered: render)
+            return readings(of: head, as: fixing.language, decided: own, digitBefore: clauseAfterDigit(fixing))
         }
-        if fixing.count == 1 { return readings(of: first.keys, as: fixing.language, decided: first.decided, rendered: render) }
+        if fixing.count == 1 { return readings(of: first.keys, as: fixing.language, decided: first.decided, digitBefore: first.digitBefore) }
         let cycle = clauseCycle(fixing)
         guard cycle.count > 1, let selected = cycle.firstIndex(of: fixing.language) else { return nil }
         let words = fixing.pieces.prefix(fixing.count)
@@ -1076,7 +1082,7 @@ extension InputSession {
                     record(piece.keys, as: language, engineChoice: piece.decided)
                 }
             }
-            let word = i < fixing.count ? (i == 0 ? fixing.kanji : nil) ?? piece.reading(as: language, committedReading)
+            let word = i < fixing.count ? (i == 0 ? fixing.kanji : nil) ?? piece.reading(as: language) { self.committedReading($0, as: $1, digitBefore: piece.digitBefore) }
                                         : piece.text
             // A boundary left out of the marked text stays as it was in the field (3-set's `?` of a
             // word fixed to English).
@@ -1088,7 +1094,7 @@ extension InputSession {
                                   location: location, previous: nil, learns: piece.learns,
                                   typedBoundary: piece.typedBoundary,
                                   guessed: language == piece.language ? piece.guessed : nil, fixedTo: piece.fixedTo,
-                                  picked: i < fixing.count && fixing.chosen)
+                                  picked: i < fixing.count && fixing.chosen, digitBefore: piece.digitBefore)
             updated.append(entry)
             location += utf16(entry.text)
         }

@@ -116,9 +116,9 @@ extension InputSession {
 
     /// Mixed rendering in this session's app context, reusing an already-computed mixed decision
     /// so preview, commit, and cycling always produce the exact same split.
-    private func mixedReading(_ keys: String, decision: Decision? = nil) -> String {
+    private func mixedReading(_ keys: String, decision: Decision? = nil, digitBefore: Bool) -> String {
         if let decision, decision.language == .mixed { return decision.output }
-        let decided = engine.decide(keys, context: DecisionContext(app: app, japanese: japaneseEnabled, korean: koreanEnabled))
+        let decided = engine.decide(keys, context: DecisionContext(app: app, japanese: japaneseEnabled, korean: koreanEnabled, digitBefore: digitBefore))
         return decided.language == .mixed ? decided.output : MixedWord.split(keys)?.text ?? keys
     }
 
@@ -177,16 +177,16 @@ extension InputSession {
         switch language {
         case .japanese: return japaneseDisplay()
         case .korean: return hangul() ?? HangulComposer.composeRuns(keys)
-        case .mixed: return mixedReading(keys)
+        case .mixed: return mixedReading(keys, digitBefore: digitBefore)
         default: return engine.render(keys, as: language)
         }
     }
 
     /// A committed word's keys as they go in when cycled to `language`.
-    func committedReading(_ keys: String, as language: Language) -> String {
+    func committedReading(_ keys: String, as language: Language, digitBefore: Bool = false) -> String {
         switch language {
         case .japanese: return JapaneseSegmenter.reading(of: keys, segmenter: segmenter)
-        case .mixed: return mixedReading(keys)
+        case .mixed: return mixedReading(keys, digitBefore: digitBefore)
         default: return engine.render(keys, as: language)
         }
     }
@@ -195,14 +195,15 @@ extension InputSession {
     /// choose between.
     /// `decided` is the reading the keys got before any switch: Araso's own unless the dictionary
     /// has them, then asked again without it, as the dictionary does when a switch goes back.
-    func readings(of keys: String, as language: Language, decided: Language,
-                          rendered: (String, Language) -> String) -> Readings? {
-        let cycle = language.cycle(for: keys, japanese: japaneseEnabled, korean: koreanEnabled, splits: engineSplits(keys))
+    func readings(of keys: String, as language: Language, decided: Language, digitBefore: Bool,
+                  rendered: ((String, Language) -> String)? = nil) -> Readings? {
+        let rendered = rendered ?? { self.committedReading($0, as: $1, digitBefore: digitBefore) }
+        let cycle = language.cycle(for: keys, japanese: japaneseEnabled, korean: koreanEnabled, splits: engineSplits(keys, digitBefore: digitBefore))
         guard cycle.count > 1, let selected = cycle.firstIndex(of: language) else { return nil }
         let remembered = engine.rememberedLanguage(keys, app: app)
         let once = engine.correctedOnce(keys, app: app)
         let own = remembered == nil && once == nil ? decided
-            : engine.ownDecision(keys, context: DecisionContext(app: app, japanese: japaneseEnabled, korean: koreanEnabled)).language
+            : engine.ownDecision(keys, context: DecisionContext(app: app, japanese: japaneseEnabled, korean: koreanEnabled, digitBefore: digitBefore)).language
         return Readings(texts: cycle.map { rendered(keys, $0) }, languages: cycle, selected: selected,
                         own: cycle.firstIndex(of: own), remembered: remembered.flatMap { cycle.firstIndex(of: $0) },
                         once: once.flatMap { cycle.firstIndex(of: $0) })
@@ -336,7 +337,7 @@ extension InputSession {
         case .english: return keys
         case .korean: return hangul() ?? (keys.contains(where: SplittingEngine.joinsWord) ? HangulComposer.composeRuns(keys) : nil)
         case .mixed:
-            let text = mixedReading(keys)
+            let text = mixedReading(keys, digitBefore: digitBefore)
             return text == keys ? nil : text
         case .japanese:
             // Only っ and letters (ss: っs) is no Japanese word, nor letters still waiting for their
@@ -384,7 +385,7 @@ extension InputSession {
         switch language {
         case .japanese: text = committedJapanese()
         case .korean: text = hangul() ?? engine.render(keys, as: language)
-        case .mixed: text = mixedReading(keys, decision: committedDecision)
+        case .mixed: text = mixedReading(keys, decision: committedDecision, digitBefore: digitBefore)
         case .english: text = keys
         }
         liveSuppressed = false
@@ -498,8 +499,8 @@ extension InputSession {
     /// still sits right after it and the text there is what we inserted.
     /// Whether the keys have a split reading to cycle to: the engine's (x에, hello월드), which the
     /// particle split alone doesn't find.
-    func engineSplits(_ keys: String) -> Bool {
-        engine.render(keys, as: .mixed) != keys
+    func engineSplits(_ keys: String, digitBefore: Bool = false) -> Bool {
+        digitBefore ? mixedReading(keys, digitBefore: true) != keys : engine.render(keys, as: .mixed) != keys
     }
 
     /// Replaces a committed word and its boundary with their next reading. Returns the updated
@@ -511,17 +512,18 @@ extension InputSession {
               client.text(in: range) == commit.text else { return nil }
 
         let language = commit.kanaFirst ? commit.language
-            : commit.language.next(for: commit.keys, japanese: japaneseEnabled, korean: koreanEnabled, splits: engineSplits(commit.keys))
+            : commit.language.next(for: commit.keys, japanese: japaneseEnabled, korean: koreanEnabled, splits: engineSplits(commit.keys, digitBefore: commit.digitBefore))
         // Back to the reading it went in as: what went in, a kanji Return confirmed with live conversion too.
-        let text = language == commit.committedAs && !commit.kanaFirst ? commit.firstText ?? committedReading(commit.keys, as: language) + commit.boundary(in: language)
-                                                  : committedReading(commit.keys, as: language) + commit.boundary(in: language)
+        let text = language == commit.committedAs && !commit.kanaFirst ? commit.firstText ?? committedReading(commit.keys, as: language, digitBefore: commit.digitBefore) + commit.boundary(in: language)
+                                                  : committedReading(commit.keys, as: language, digitBefore: commit.digitBefore) + commit.boundary(in: language)
         client.insertText(text, replacing: range)
         if runText.hasSuffix(commit.text) { runText = String(runText.dropLast(commit.text.count)) + text }
         if commit.inLine == nil { replaceLastSentenceLanguage(language) }
         var changed = Committed(keys: commit.keys, decided: commit.decided, committedAs: commit.committedAs,
                                 language: language, text: text, boundary: commit.boundary, location: commit.location,
                                 previous: commit.previous, learns: commit.learns, typedBoundary: commit.typedBoundary,
-                                guessed: language == commit.committedAs ? commit.fixedTo : nil, fixedTo: commit.fixedTo)
+                                guessed: language == commit.committedAs ? commit.fixedTo : nil, fixedTo: commit.fixedTo,
+                                digitBefore: commit.digitBefore)
         changed.inLine = commit.inLine
         changed.firstText = commit.firstText ?? commit.text
         return changed
@@ -549,7 +551,7 @@ extension InputSession {
                                            boundary: old.boundary, location: old.location, previous: old.previous,
                                            learns: old.learns, typedBoundary: old.typedBoundary,
                                            guessed: commit.guessed, fixedTo: old.fixedTo,
-                                           picked: old.picked || commit.firstText != nil)
+                                           picked: old.picked || commit.firstText != nil, digitBefore: old.digitBefore)
             for i in recent.indices where i > line.index { recent[i] = recent[i].moved(by: delta) }
             return
         }

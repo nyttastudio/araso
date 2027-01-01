@@ -81,6 +81,19 @@ import Testing
         #expect(typed(keys) == want)
     }
 
+    /// The switch key goes round back to the mixed reading it went in as, committed or still typed.
+    @Test(arguments: [("1", "ro-2cm", "1개-2cm"), ("5", "cmfmf", "5cm를"), ("1", "qkr3dlf-abc", "1박3일-abc")], [true, false])
+    func switchingComesBack(_ word: (String, String, String), committed: Bool) {
+        let (session, field) = start()
+        let space = committed ? " " : ""
+        type(word.0 + word.1 + space, session, field)
+        #expect(field.text == word.2 + space)
+        #expect(session.handle(.cycle, client: field))
+        #expect(field.text != word.2 + space)
+        for _ in 0..<4 where field.text != word.2 + space { #expect(session.handle(.cycle, client: field)) }
+        #expect(field.text == word.2 + space)
+    }
+
     /// Only after a number: elsewhere the keys read as before.
     @Test func unitsOnlyAfterNumbers() {
         #expect(typed("rkqtdmfh em") == "값으로 드")

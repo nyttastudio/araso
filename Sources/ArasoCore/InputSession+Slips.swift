@@ -39,6 +39,7 @@ extension InputSession {
                                previous: commit.previous, learns: commit.learns, typedBoundary: commit.typedBoundary,
                                fixedTo: commit.fixedTo)
         undone.inLine = commit.inLine
+        undone.digitBefore = commit.digitBefore
         undone.firstText = commit.firstText ?? commit.text
         return undone
     }
@@ -152,6 +153,7 @@ extension InputSession {
                               text: text, boundary: base.boundary, location: base.location, previous: base.previous,
                               learns: base.learns, typedBoundary: base.typedBoundary, guessed: guess.keys, fixedTo: base.fixedTo)
         shown.inLine = base.inLine
+        shown.digitBefore = base.digitBefore
         shown.firstText = base.firstText ?? base.text
         lastCommit = shown
         state.selected = index
