@@ -75,10 +75,13 @@ public struct DecisionContext: Sendable {
     /// The Hangul the word is typed straight after, no space between (the 환 of 환 + dudgkqslek):
     /// `SplittingEngine` reads the keys as the rest of that word when they make one.
     public var hangulBefore: String
+    /// The word is typed straight after a digit (the qns of 30qns-1tlrks, 30분-1시간): its first
+    /// letters are read as those after a digit inside a word are (`SplittingEngine.decideJoined`).
+    public var digitBefore: Bool
 
     public init(previousLanguage: Language? = nil, earlierLanguage: Language? = nil, partial: Bool = false,
                 nudge: Language? = nil, app: String? = nil, japanese: Bool = true, korean: Bool = true,
-                hangulBefore: String = "") {
+                hangulBefore: String = "", digitBefore: Bool = false) {
         self.previousLanguage = previousLanguage
         self.earlierLanguage = earlierLanguage
         self.partial = partial
@@ -87,6 +90,7 @@ public struct DecisionContext: Sendable {
         self.japanese = japanese
         self.korean = korean
         self.hangulBefore = hangulBefore
+        self.digitBefore = digitBefore
     }
 }
 

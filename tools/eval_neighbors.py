@@ -7,7 +7,7 @@
   #49; ARASO_FIX_PREVIOUS=1 for `fixPreviousWord`); and an English word that starts the line, with a
   Korean word after it, which must stay.
 - numbers: numbers with Korean units, joined by - (30분-1시간) or by nothing (2박3일), #119; and
-  names with digits and symbols (utf-8, k8s), which must stay as typed.
+  names with digits and symbols (utf-8, k8s) and Latin units (5cm-10cm), which must stay as typed.
 
 The words are the frequency lists', so the counts say how a change moves them, not how often a
 person meets them: each word counts once.
@@ -33,6 +33,9 @@ PAIRS = [("분", "시간"), ("시간", "일"), ("일", "주"), ("주", "개월")
 JOINED = [("박", "일"), ("시", "분"), ("월", "일"), ("분", "초"), ("년", "개월"), ("시간", "분")]
 NAMES = """utf-8 k8s cmd0 en_s2c src_dir mp3 h264 x86_64 base64 sha256 gpt-4 iso-8859-1 a11y i18n s3
 2fa 3d 4k 1080p 5g 10px 100ms 30fps 12pt 16gb 1st 2nd 3rd 10th v1-2 t1-t2 b2b 24h-48h 5kg-10kg""".split()
+# Latin units, as 5cm and 5cm-10cm. Not wh and vh, whose keys count in Korean too (5조, 5포).
+LATIN = """kg g mg cm mm km m ml l cc kb mb gb tb ms s sec hr hrs h d day days week px pt em rem fr ft in hz khz mhz
+ghz db w kw kwh mah v a k fps rpm dpi bps mbps bit bits x st nd rd th am pm usd krw""".split()
 
 
 def rows(ko_path, en_path):
@@ -53,6 +56,7 @@ def rows(ko_path, en_path):
     numbers = [f"{a}{u}{b}{v}" for a, b in RANGES for u, v in JOINED]
     yield "numbers: joined by nothing", [("".join(keys_for(c) if c >= "가" else c for c in n), n) for n in numbers]
     yield "numbers: names stay", [(n, n) for n in NAMES]
+    yield "numbers: Latin units stay", [(n, n) for u in LATIN for n in (f"5{u}", f"5{u}-10{u}")]
 
 
 def typed(cli, lines, japanese):

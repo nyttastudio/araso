@@ -65,9 +65,68 @@ import Testing
         #expect(typed(keys) == want)
     }
 
-    @Test(arguments: [("30qns-1tlrks", "30분-1시간"), ("2qkr3dlf", "2박3일"), ("2tl3qns", "2시3분")])
+    /// The letters after a number count it from the first on, not only inside the word (#119).
+    @Test(arguments: [("30qns-1tlrks", "30분-1시간"), ("2qkr3dlf", "2박3일"), ("2tl3qns", "2시3분"), ("3tl30qnsdp", "3시30분에"),
+                      ("1dnjf1dlf-2dnjf3dlf", "1월1일-2월3일"), ("3aks-5aksdnjs", "3만-5만원")])
     func numbersWithKoreanUnits(keys: String, want: String) {
-        withKnownIssue("#119") { #expect(typed(keys) == want) }
+        #expect(typed(keys) == want)
+    }
+
+    /// Units whose keys are a syllable too stay English after a number (not 5츠, 16휴), with a
+    /// particle too, but not where the keys are a Korean word (5유로: db + 로).
+    @Test(arguments: [("5cm", "5cm"), ("1.5cmfmf", "1.5cm를"), ("16gb", "16gb"), ("30fps-60fpsfh", "30fps-60fps로"), ("10th", "10th"),
+                      ("5th-gen", "5th-gen"), ("5dbfh", "5유로"), ("5emfja", "5드럼"), ("5theo", "5소대"), ("1whdnjs", "1조원"),
+                      ("5ch", "5초"), ("1ro-2ro", "1개-2개"), ("1qns30ch", "1분30초"), ("5CH", "5CH")])
+    func unitsAfterNumbers(keys: String, want: String) {
+        #expect(typed(keys) == want)
+    }
+
+    /// The switch key goes round back to the mixed reading it went in as, committed or still typed.
+    @Test(arguments: [("1", "ro-2cm", "1개-2cm"), ("5", "cmfmf", "5cm를"), ("1", "qkr3dlf-abc", "1박3일-abc")], [true, false])
+    func switchingComesBack(_ word: (String, String, String), committed: Bool) {
+        let (session, field) = start()
+        let space = committed ? " " : ""
+        type(word.0 + word.1 + space, session, field)
+        #expect(field.text == word.2 + space)
+        #expect(session.handle(.cycle, client: field))
+        #expect(field.text != word.2 + space)
+        for _ in 0..<4 where field.text != word.2 + space { #expect(session.handle(.cycle, client: field)) }
+        #expect(field.text == word.2 + space)
+    }
+
+    /// A clause that starts inside a word goes by the digit before it there, and so does a cut word's rest.
+    @Test func aClauseInsideAWordSeesTheDigitBeforeIt() {
+        let (session, field) = start()
+        type("abc1ro-2cm ", session, field)
+        #expect(field.text == "abc1개-2cm ")
+        field.cursor = 0
+        session.caretMoved(client: field)
+        _ = session.handle(.cycle, client: field)
+        for _ in 0..<4 where session.fixing?.language != .english { _ = session.handle(.cycle, client: field) }
+        for _ in 0..<4 { _ = session.handle(.shiftRight, client: field) }
+        #expect(session.fixing?.lead == 4)
+        #expect(session.readings?.texts.contains("개-2cm") == true)
+        for _ in 0..<4 where field.text != "abc1개-2cm " { _ = session.handle(.cycle, client: field) }
+        #expect(field.text == "abc1개-2cm ")
+    }
+
+    @Test func aCutWordsRestSeesTheDigitBeforeIt() {
+        let (session, field) = start()
+        type("abc1ro-2cm ", session, field)
+        field.cursor = 0
+        session.caretMoved(client: field)
+        _ = session.handle(.cycle, client: field)
+        for _ in 0..<4 where session.fixing?.language != .english { _ = session.handle(.cycle, client: field) }
+        for _ in 0..<6 { _ = session.handle(.left, client: field) }
+        #expect(session.fixing?.cut == 4)
+        #expect(field.text == "abc1개-2cm ")
+        _ = session.handle(.enter, client: field) // the front settles, the rest is the word being fixed
+        #expect(field.text == "abc1개-2cm ")
+    }
+
+    /// Only after a number: elsewhere the keys read as before.
+    @Test func unitsOnlyAfterNumbers() {
+        #expect(typed("rkqtdmfh em") == "값으로 드")
     }
 
     @Test(arguments: ["utf-8", "k8s", "src_dir", "cmd0", "24h-48h", "5kg-10kg"])
