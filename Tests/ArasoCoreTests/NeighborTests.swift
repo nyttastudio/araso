@@ -94,6 +94,36 @@ import Testing
         #expect(field.text == word.2 + space)
     }
 
+    /// A clause that starts inside a word goes by the digit before it there, and so does a cut word's rest.
+    @Test func aClauseInsideAWordSeesTheDigitBeforeIt() {
+        let (session, field) = start()
+        type("abc1ro-2cm ", session, field)
+        #expect(field.text == "abc1개-2cm ")
+        field.cursor = 0
+        session.caretMoved(client: field)
+        _ = session.handle(.cycle, client: field)
+        for _ in 0..<4 where session.fixing?.language != .english { _ = session.handle(.cycle, client: field) }
+        for _ in 0..<4 { _ = session.handle(.shiftRight, client: field) }
+        #expect(session.fixing?.lead == 4)
+        #expect(session.readings?.texts.contains("개-2cm") == true)
+        for _ in 0..<4 where field.text != "abc1개-2cm " { _ = session.handle(.cycle, client: field) }
+        #expect(field.text == "abc1개-2cm ")
+    }
+
+    @Test func aCutWordsRestSeesTheDigitBeforeIt() {
+        let (session, field) = start()
+        type("abc1ro-2cm ", session, field)
+        field.cursor = 0
+        session.caretMoved(client: field)
+        _ = session.handle(.cycle, client: field)
+        for _ in 0..<4 where session.fixing?.language != .english { _ = session.handle(.cycle, client: field) }
+        for _ in 0..<6 { _ = session.handle(.left, client: field) }
+        #expect(session.fixing?.cut == 4)
+        #expect(field.text == "abc1개-2cm ")
+        _ = session.handle(.enter, client: field) // the front settles, the rest is the word being fixed
+        #expect(field.text == "abc1개-2cm ")
+    }
+
     /// Only after a number: elsewhere the keys read as before.
     @Test func unitsOnlyAfterNumbers() {
         #expect(typed("rkqtdmfh em") == "값으로 드")

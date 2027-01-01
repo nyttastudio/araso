@@ -759,8 +759,8 @@ extension InputSession {
         let language = fixing.restLanguage ?? restLanguage(fixing, rest)
         fixing.settled += leadReading(fixing, fixing.lead) + committedReading(clauseKeys(fixing), as: fixing.language, digitBefore: clauseAfterDigit(fixing))
         fixing.pieces[0] = Fixing.Piece(keys: rest, decided: language, language: language,
-                                        text: committedReading(rest, as: language), boundary: piece.boundary,
-                                        typedBoundary: piece.typedBoundary, learns: false)
+                                        text: committedReading(rest, as: language, digitBefore: afterDigit(fixing, at: cut)), boundary: piece.boundary,
+                                        typedBoundary: piece.typedBoundary, learns: false, digitBefore: afterDigit(fixing, at: cut))
         fixing.cut = nil
         fixing.lead = 0
         fixing.count = 1
@@ -883,7 +883,13 @@ extension InputSession {
     }
 
     /// Whether a digit stands right before the clause.
-    private func clauseAfterDigit(_ fixing: Fixing) -> Bool { fixing.lead == 0 && fixing.pieces[0].digitBefore }
+    private func clauseAfterDigit(_ fixing: Fixing) -> Bool { afterDigit(fixing, at: fixing.lead) }
+
+    /// Whether a digit stands right before the first piece's key `at`: the word's own, or one of its keys.
+    private func afterDigit(_ fixing: Fixing, at: Int) -> Bool {
+        guard let key = fixing.pieces[0].keys.prefix(at).last else { return fixing.pieces[0].digitBefore }
+        return key.isASCII && key.isNumber
+    }
 
     /// The reading a part of the first piece keeps outside the clause: as it went in, a mixed word's
     /// keys as typed (its split is no use on a part).
@@ -919,7 +925,8 @@ extension InputSession {
     private func restLanguage(_ fixing: Fixing, _ rest: String) -> Language {
         if fixing.lead > 0 { return asItWentIn(fixing) }
         return engine.decide(rest, context: DecisionContext(previousLanguage: fixing.language.sentenceLanguage, app: app,
-                                                            japanese: japaneseEnabled, korean: koreanEnabled)).language
+                                                            japanese: japaneseEnabled, korean: koreanEnabled,
+                                                            digitBefore: afterDigit(fixing, at: fixing.pieces[0].keys.count - rest.count))).language
     }
 
     /// The marked text as it reads now (the words it takes in, from the first), and where the clause
@@ -939,11 +946,11 @@ extension InputSession {
                 fixing.restLanguage = restReading
                 let headText = committedReading(clauseKeys(fixing), as: fixing.language, digitBefore: clauseAfterDigit(fixing))
                 clause.length = utf16(headText)
-                text += headText + committedReading(rest, as: restReading)
+                text += headText + committedReading(rest, as: restReading, digitBefore: afterDigit(fixing, at: cut))
                 language = restReading
             } else if i == 0, fixing.lead > 0 {
                 language = fixing.language
-                text += committedReading(clauseKeys(fixing), as: language)
+                text += committedReading(clauseKeys(fixing), as: language, digitBefore: clauseAfterDigit(fixing))
                 clause.length = utf16(text) - clause.location
             } else if i < fixing.count {
                 language = fixing.language
@@ -1019,7 +1026,7 @@ extension InputSession {
         let render: (String, Language) -> String = { keys, language in self.committedReading(keys, as: language) }
         if fixing.cut != nil || (fixing.lead > 0 && fixing.count == 1) {
             let head = clauseKeys(fixing)
-            let own = engine.decide(head, context: DecisionContext(app: app, japanese: japaneseEnabled, korean: koreanEnabled)).language
+            let own = engine.decide(head, context: DecisionContext(app: app, japanese: japaneseEnabled, korean: koreanEnabled, digitBefore: clauseAfterDigit(fixing))).language
             return readings(of: head, as: fixing.language, decided: own, digitBefore: clauseAfterDigit(fixing))
         }
         if fixing.count == 1 { return readings(of: first.keys, as: fixing.language, decided: first.decided, digitBefore: first.digitBefore) }
