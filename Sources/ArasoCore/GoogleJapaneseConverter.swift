@@ -109,17 +109,14 @@ public final class GoogleJapaneseConverter: JapaneseConverter {
             .map { ConversionCandidate(text: $0.value, kanaCount: kana.count) }
         let words = converted.words.filter { $0.id >= 0 }.map { ConversionCandidate(text: $0.value, kanaCount: first.key.count) }
         out += converted.segments.count == 1 ? words + completions : completions + words
-        // The reading itself, in hiragana and katakana, is always available.
-        out += [kana, RomajiComposer.katakana(kana)].map { ConversionCandidate(text: $0, kanaCount: kana.count) }
         // English typed inside the phrase stays as typed (google, not Google).
         out = out.map { candidate in
             let reading = String(kana.prefix(candidate.kanaCount))
             return ConversionCandidate(text: AppleJapaneseConverter.keepingEnglish(of: reading, in: candidate.text),
                                        kanaCount: candidate.kanaCount, isPrediction: candidate.isPrediction)
         }
-        // The candidate window shows text only: one row per text.
-        var shown = Set<String>()
-        return out.filter { shown.insert($0.text).inserted }
+        // One row per text, with the reading's katakana and hiragana on the first page.
+        return ConversionCandidate.withPlainForms(for: kana, in: out)
     }
 
     /// Commits the candidate in the converter, as choosing it in Google Japanese Input would, so it

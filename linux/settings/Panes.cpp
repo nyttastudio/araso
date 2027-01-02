@@ -121,7 +121,7 @@ void BuildLanguages() {
     always->setContentsMargins(20, 0, 0, 0);
     g.layout->addWidget(always);
     Check(T("Japanese"), japanese, true, [](bool on) { ChangeSettings([on](Json &s) { s.set("japanese", on); }); });
-    Note(T("Type Japanese with romaji; Space converts to kanji."), 20);
+    Note(T("Type Japanese with romaji; Space converts to kanji or katakana (F7 for katakana)."), 20);
 
     Heading(T("Layouts"));
     Combo(T("Hangul"), {T("2-set"), T("3-set final"), T("3-set 390")}, KoreanIndex(settings["koreanLayout"].asString()),

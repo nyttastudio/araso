@@ -24,6 +24,21 @@ import Testing
         #expect(converter.candidates(for: "かんじ").prefix(3).contains { $0.text == "漢字" })
     }
 
+    @Test func katakanaStaysOnTheFirstPage() throws {
+        guard let converter = AppleJapaneseConverter(learning: learning) else { return }
+        for (kana, katakana) in [("ねこ", "ネコ"), ("かんじ", "カンジ"), ("たべる", "タベル"),
+                                 ("にほん", "ニホン"), ("へんかん", "ヘンカン"), ("きょうは", "キョウハ")] {
+            let candidates = converter.candidates(for: kana)
+            let page1 = candidates.prefix(InputSession.Conversion.pageSize)
+            #expect(page1.contains { $0.text == katakana && $0.kanaCount == kana.count }, Comment(rawValue: kana))
+            #expect(page1.contains { $0.text == kana && $0.kanaCount == kana.count }, Comment(rawValue: kana))
+            let kataIndex = try #require(candidates.firstIndex { $0.text == katakana })
+            if let partial = candidates.firstIndex(where: { $0.kanaCount < kana.count }) {
+                #expect(kataIndex < partial, Comment(rawValue: kana))
+            }
+        }
+    }
+
     /// しょう has some 300 homophones; 硝 comes past the list's 60, as one more candidate for the
     /// whole reading.
     @Test func everyHomophoneForTheCandidateWindow() throws {

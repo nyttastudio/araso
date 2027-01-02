@@ -618,6 +618,10 @@ extension InputSession {
            startConvertingFix(&fixing, client) {
             return true
         }
+        if (key == .katakana || key == .hiragana), fixing.language == .japanese, fixing.count == 1, !fixing.partOfWord,
+           showKanaFormsInFix(key == .katakana, &fixing, client) {
+            return true
+        }
         if key == .cycle || (key == .escape && policy.switchKeys.contains(.escape) && vimMode == nil) {
             let cycle = clauseCycle(fixing)
             if let index = cycle.firstIndex(of: fixing.language) {
@@ -789,6 +793,23 @@ extension InputSession {
         return true
     }
 
+    /// ⌃K/F7 or ⌃J/F6 on a whole word fixed as Japanese: katakana (or hiragana) first, Space flips,
+    /// Return confirms the fix.
+    private func showKanaFormsInFix(_ katakanaFirst: Bool, kana: String? = nil, keys: String? = nil,
+                                    _ fixing: inout Fixing, _ client: TextClient) -> Bool {
+        guard let piece = fixing.pieces.first else { return false }
+        let kana = kana ?? committedReading(piece.keys, as: .japanese)
+        guard !kana.isEmpty else { return false }
+        let forms = [ConversionCandidate(text: RomajiComposer.katakana(kana), kanaCount: kana.count),
+                     ConversionCandidate(text: kana, kanaCount: kana.count)]
+        conversion = Conversion(kana: kana, keys: keys ?? piece.keys,
+                                candidates: katakanaFirst ? forms : forms.reversed(), selected: 0)
+        if fixing.kanji == nil { fixing.picked = "" }
+        showConvertingFix(&fixing, client)
+        self.fixing = fixing
+        return true
+    }
+
     /// The fix's marked text with the conversion in the clause, its clause being converted thick.
     private func showConvertingFix(_ fixing: inout Fixing, _ client: TextClient) {
         guard let conversion else { return }
@@ -825,6 +846,8 @@ extension InputSession {
             return pickInFix(conversion, &fixing, client)
         case .enter:
             return pickInFix(conversion, &fixing, client)
+        case .katakana, .hiragana:
+            return showKanaFormsInFix(key == .katakana, kana: conversion.kana, keys: conversion.keys, &fixing, client)
         case .escape, .cycle, .delete:
             self.conversion = nil
             fixing.kanji = nil

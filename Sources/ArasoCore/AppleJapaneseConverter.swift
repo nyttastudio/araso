@@ -92,15 +92,10 @@ public final class AppleJapaneseConverter: JapaneseConverter {
             out.removeAll { $0.text == text }
             out.insert(chosen, at: 0)
         }
-        // The reading itself, in hiragana and katakana, is always available.
-        for plain in [kana, RomajiComposer.katakana(kana)] where !out.contains(where: { $0.text == plain && $0.kanaCount == kana.count }) {
-            out.append(ConversionCandidate(text: plain, kanaCount: kana.count))
-        }
         // English typed inside the phrase stays as typed (google, not Google).
         out = out.map { ConversionCandidate(text: Self.keepingEnglish(of: kana, in: $0.text), kanaCount: $0.kanaCount, isPrediction: $0.isPrediction) }
-        // The candidate window shows text only: one row per text.
-        var shown = Set<String>()
-        return out.filter { shown.insert($0.text).inserted }
+        // One row per text, with the reading's katakana and hiragana on the first page.
+        return ConversionCandidate.withPlainForms(for: kana, in: out)
     }
 
     /// `text` with each run of Latin letters from the reading spelled as it is there.

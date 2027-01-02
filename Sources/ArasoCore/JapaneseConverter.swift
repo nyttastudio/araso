@@ -34,6 +34,35 @@ public struct ConversionCandidate: Equatable, Sendable {
         candidate.fromFallback = true
         return candidate
     }
+
+    /// Deduplicates by text and keeps the reading's katakana and hiragana on the first page (at most 4
+    /// conversions in, before completions, emojis and first-clause partial candidates), without moving
+    /// the top candidate or a form already in the top 6 (#155).
+    static func withPlainForms(for kana: String, in candidates: [ConversionCandidate]) -> [ConversionCandidate] {
+        var shown = Set<String>()
+        var out = candidates.filter { shown.insert($0.text).inserted }
+        guard !kana.isEmpty else { return out }
+        let katakana = RomajiComposer.katakana(kana)
+        let forms = katakana == kana ? [kana] : [katakana, kana]
+        let firstPartial = out.firstIndex { $0.kanaCount < kana.count } ?? out.count
+        let top = min(6, firstPartial)
+        let missing = forms.filter { plain in
+            !out[..<top].contains { $0.text == plain && $0.kanaCount == kana.count }
+        }
+        guard !missing.isEmpty else { return out }
+        out.removeAll { missing.contains($0.text) }
+        let partialNow = out.firstIndex { $0.kanaCount < kana.count } ?? out.count
+        var at = min(1, out.count)
+        while at < min(4, partialNow), !out[at].isPrediction, !isEmoji(out[at].text) {
+            at += 1
+        }
+        out.insert(contentsOf: missing.map { ConversionCandidate(text: $0, kanaCount: kana.count) }, at: at)
+        return out
+    }
+
+    private static func isEmoji(_ text: String) -> Bool {
+        text.unicodeScalars.contains { $0.properties.isEmojiPresentation || $0.value >= 0x1F000 }
+    }
 }
 
 /// Kana → kanji conversion. `AppleJapaneseConverter` in the app (`AzooKeyConverter` where macOS's
@@ -100,14 +129,9 @@ public final class AzooKeyConverter: JapaneseConverter {
             lastCandidates[Self.key(c.text, min(c.correspondingCount, kana.count))] = c
         }
         out = rerank(out, kanaCount: kana.count)
-        // The reading itself, in hiragana and katakana, is always available.
-        for plain in [kana, RomajiComposer.katakana(kana)] where !out.contains(where: { $0.text == plain && $0.kanaCount == kana.count }) {
-            out.append(ConversionCandidate(text: plain, kanaCount: kana.count))
-        }
         // The candidate window shows text only, and a click comes back as text: one row per
-        // text (the better-ranked coverage).
-        var shown = Set<String>()
-        return out.filter { shown.insert($0.text).inserted }
+        // text (the better-ranked coverage), with the reading's katakana and hiragana on page 1.
+        return ConversionCandidate.withPlainForms(for: kana, in: out)
     }
 
     private static func key(_ text: String, _ kanaCount: Int) -> String { text + "\u{0}\(kanaCount)" }
