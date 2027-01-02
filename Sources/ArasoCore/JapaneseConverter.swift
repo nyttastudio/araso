@@ -35,9 +35,9 @@ public struct ConversionCandidate: Equatable, Sendable {
         return candidate
     }
 
-    /// Deduplicates by text and keeps the reading's katakana and hiragana on the first page (within
-    /// the top 6, before emojis and first-clause partial candidates), without moving the top candidate
-    /// or a form already there (#155).
+    /// Deduplicates by text and keeps the reading's katakana and hiragana on the first page (at most 4
+    /// conversions in, before completions, emojis and first-clause partial candidates), without moving
+    /// the top candidate or a form already in the top 6 (#155).
     static func withPlainForms(for kana: String, in candidates: [ConversionCandidate]) -> [ConversionCandidate] {
         var shown = Set<String>()
         var out = candidates.filter { shown.insert($0.text).inserted }
@@ -53,7 +53,7 @@ public struct ConversionCandidate: Equatable, Sendable {
         out.removeAll { missing.contains($0.text) }
         let partialNow = out.firstIndex { $0.kanaCount < kana.count } ?? out.count
         var at = min(1, out.count)
-        while at < min(4, partialNow), !isEmoji(out[at].text) {
+        while at < min(4, partialNow), !out[at].isPrediction, !isEmoji(out[at].text) {
             at += 1
         }
         out.insert(contentsOf: missing.map { ConversionCandidate(text: $0, kanaCount: kana.count) }, at: at)

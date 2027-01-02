@@ -38,10 +38,10 @@ import Testing
         mozc.suggestions["きょうはいいてんき"] = [("今日はいい天気", ""), ("今日はいい天気だ", "きょうはいいてんきだ")]
         let converter = GoogleJapaneseConverter(transport: mozc, fallback: nil)
         let candidates = converter.candidates(for: "きょうはいいてんき")
-        #expect(candidates.map(\.text) == ["今日はいい天気", "今日はいい天気だ",
-                                           "キョウハイイテンキ", "きょうはいいてんき", "今日は", "京は"])
+        #expect(candidates.map(\.text) == ["今日はいい天気", "キョウハイイテンキ", "きょうはいいてんき",
+                                           "今日はいい天気だ", "今日は", "京は"])
         #expect(candidates.map(\.kanaCount) == [9, 9, 9, 9, 4, 4])
-        #expect(candidates.map(\.isPrediction) == [false, true, false, false, false, false])
+        #expect(candidates.map(\.isPrediction) == [false, false, false, true, false, false])
         #expect(mozc.composition == nil)
     }
 
