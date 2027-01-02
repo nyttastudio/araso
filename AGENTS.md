@@ -173,7 +173,9 @@ tests use `FakeTextField`). It owns the preview and hysteresis, commits, Esc rea
   the word just committed goes back as it went in, `Committed.firstText`, in the flip window again,
   `Fixing.revert`), Space on a whole word read as Japanese converts it to kanji (`startConvertingFix`:
   the session's `conversion`, whose keys `handleFixing` takes while it is set, shown in the clause's place,
-  `Fixing.kanji`; Return or a digit on the last clause confirms the fix), a mark the app didn't put there drops the fix untouched (`markLanded`), and
+  `Fixing.kanji`; ⌃K/F7 and ⌃J/F6 offer katakana and hiragana there too, `showKanaFormsInFix`, and
+  `ConversionCandidate.withPlainForms` keeps whole-reading katakana and hiragana on page 1, #155;
+  Return or a digit on the last clause confirms the fix), a mark the app didn't put there drops the fix untouched (`markLanded`), and
   anything else confirms with one insert over the marked text, then the rest of the line over itself
   so the caret ends where it was typing (`caretToLineEnd`; ⌘Z takes two); when the line ends with
   the fixed words, the last becomes `lastCommit`, so a switch key right after changes it as it does the

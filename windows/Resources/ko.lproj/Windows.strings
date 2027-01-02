@@ -21,6 +21,7 @@
 "Press Esc to cancel." = "취소하려면 Esc를 누르세요.";
 
 /* 일본어 */
+"Type Japanese with romaji; Space converts to kanji or katakana (F7 for katakana)." = "로마자로 일본어를 치고, Space로 한자·가타카나로 바꿉니다(가타카나는 F7).";
 "A full-width space after Japanese; Shift+Space types the other width." = "일본어 뒤의 공백을 전각으로 씁니다. Shift+Space는 반대 폭입니다.";
 
 /* 앱별 */

@@ -201,4 +201,21 @@ import Testing
         #expect(session.conversion == nil)
         #expect(field.text.hasPrefix("\(fixed) it "))
     }
+
+    /// ⌃K/F7 on a Japanese fix (or while its candidates are open) turns it into katakana, Space flips
+    /// to hiragana, and Return puts it in and restores the caret to the end of the line.
+    @Test func katakanaKeyInAFixAndWhileConvertingIt() {
+        fixMadeAsKana()
+        #expect(session.handle(.katakana, client: field))
+        #expect(field.text == "マデ it ")
+        #expect(session.handle(.printable(" "), client: field))
+        #expect(field.text == "まで it ")
+        #expect(session.handle(.katakana, client: field))
+        #expect(field.text == "マデ it ")
+        #expect(session.handle(.enter, client: field))
+        #expect(session.fixing == nil)
+        #expect(session.conversion == nil)
+        #expect(field.text == "マデ it ")
+        #expect(field.cursor == ("マデ it " as NSString).length)
+    }
 }

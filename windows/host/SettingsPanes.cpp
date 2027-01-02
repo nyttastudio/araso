@@ -61,7 +61,7 @@ void BuildLanguages() {
          ContentWidth() - S(20), S(22), g.font);
     g.y += S(28);
     Check(L("Japanese"), japanese, true, [](bool on) { ChangeSettings([on](Json &s) { s.set("japanese", on); }); });
-    Note(L("Type Japanese with romaji; Space converts to kanji."), S(20));
+    Note(L("Type Japanese with romaji; Space converts to kanji or katakana (F7 for katakana)."), S(20));
 
     Heading(L("Layouts"));
     Combo(L("Hangul"), {L("2-set"), L("3-set final"), L("3-set 390")}, KoreanIndex(settings["koreanLayout"].asString()),

@@ -275,7 +275,7 @@ While a word is being typed it is underlined and shows the language Araso expect
 | A language switch key held half a second, then let go | [typo guesses](#typo-guesses): what the word was if one key slipped | nothing |
 | Esc | commit; the app gets the Esc (when chosen as a switch key, as above) | with live conversion, the kana first; on the kana, cancel the phrase (the app doesn't get it) |
 | Delete | English: the last letter. Korean: the syllable being typed jamo by jamo, earlier ones whole (한국 → 한구 → 한ㄱ → 한 → gone, as the system's 2-set does) | one kana at a time (かんこく → かんこ); with live conversion the last clause goes back to kana less one, the ones before it staying as shown (今日はいい天気 → 今日はいいてん), as in macOS's Japanese input |
-| **Space** | commit, then a space | **convert to kanji** (candidate window) |
+| **Space** | commit, then a space | **convert to kanji or katakana** (candidate window) |
 | `, . ? !` and other symbols | commit, then the key | join the phrase, full-width: 、。？！ （）＿ 「」(`[ ]`) ・(`/`) 〜(`~`) |
 | `-` | commit, then `-` | ー |
 | Return | commit only (press again for a newline or to send; a setting) | commit as shown, kana or live-converted kanji (no newline) |
@@ -429,7 +429,7 @@ left before it staying as it went in, so not into a mixed word's Korean half or 
 to fix the word before it too, start on that word and grow with →. The word being
 typed can be cut the same way: after a switch key changed its reading ←/→ do it at once, before that
 ⇧← starts it, a key cut (`helloab`, ⇧←← → `hello` | `ab`; ← before a switch puts the word in and moves the caret, as
-before). A whole word fixed as Japanese opens the candidate window on Space, chosen as for a word
+before). A whole word fixed as Japanese opens the candidate window on Space (⌃K/F7 for katakana, ⌃J/F6 for hiragana), chosen as for a word
 being typed (Space and ↑/↓ for candidates, ←/→ resize the clause, Return or a digit picks and ends
 the fix, Esc goes back to the kana). A word just committed with Space or Return becomes such a fix too
 when ← or → follows a switch key that changed it (on a Mac, → only when the word ends the line; before a switch, ⌥← to its start, then the switch key). Return or any other key puts the

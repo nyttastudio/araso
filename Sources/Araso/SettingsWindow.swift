@@ -664,7 +664,7 @@ private struct GeneralPane: View {
                     Text(L("Always on")).font(.system(size: 13)).foregroundStyle(Seam.ink3)
                 }
                 SeamToggleRow(title: L("Japanese"),
-                              detail: L("Type Japanese with romaji; Space converts to kanji."),
+                              detail: L("Type Japanese with romaji; Space converts to kanji or katakana (⌃K or F7 for katakana)."),
                               isOn: binding(\.japanese))
             }
             // The layouts together: each language reads every key through its own.
