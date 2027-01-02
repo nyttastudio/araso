@@ -245,7 +245,8 @@ tests use `FakeTextField`). It owns the preview and hysteresis, commits, Esc rea
   the list comes up empty. `cat`'s line editing erases
   a wide character as one cell, so a word replaced there, by a guess or a switch, looks broken though the line is right; a guess picked teaches nothing but forgets keys the dictionary remembers. With
   `fixSlips` (off by default) the first goes in at a Space or symbol where the keys can't be Korean
-  as typed (stray jamo, an odd syllable `isOdd`, or Shift off on a final only: 햇어요, never 예요 → 에요)
+  as typed (stray jamo, an odd syllable `isOdd` — ㅃㅉㄸㄲㅆ with ㅒ/ㅖ included, `hasShiftedVowelAfterDouble`,
+  그떄 → 그때, 함꼐 → 함께, 쓸 떄 → 쓸 때, #154 — or Shift off on a final only: 햇어요, never 예요 → 에요)
   and nothing comes close, not mid-word after text already in (`slipFix`, `SlipGuesser.autoFix`;
   `fixedSlip` for the note; `tools/eval_slips.py`, zzunkie's, with `ARASO_FIX_SLIPS=1`).
   `Committed.keys` stay as typed, the guess in `guessed`, the fix in `fixedTo`: Delete right after

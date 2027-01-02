@@ -98,6 +98,48 @@ import Testing
         #expect(guesser.autoFix("ekfktj", afterKorean: true) == nil) // 다라서 is only listed (따라서)
     }
 
+    @Test func lingeringShiftOntoYaeOrYeAfterDoubleConsonant() {
+        // Subtitle typos in korean_vocabulary.txt (떄문에, 어떄요, 함꼐, 글쎼, 어쩄든…) and unlisted stems.
+        let pairs = [
+            ("rmEO", "그때"), ("djEO", "어때"), ("djEOdy", "어때요"), ("EOansdp", "때문에"),
+            ("EOrk", "때가"), ("EOeh", "때도"), ("gkaRP", "함께"), ("djajslRP", "어머니께"),
+            ("tkdydwkRP", "사용자께"), ("zheldgkfEO", "코딩할때"), ("EOEOfh", "때때로"),
+            ("cjtqjsWO", "첫번째"), ("djWOTems", "어쨌든"), ("QOrh", "빼고"), ("rmfTP", "글쎄"),
+            ("RPghlr", "계획"), ("tlRP", "시계"),
+        ]
+        for (keys, expected) in pairs {
+            #expect(guesser.autoFix(keys, afterKorean: true)?.text == expected, Comment(rawValue: keys))
+        }
+        // Long press on 1-syllable 떄 / 꼐 offers 때 / 께, and subtitle typos like 때떄로 never come up.
+        #expect(guesser.guesses(for: "EO").first?.text == "때")
+        #expect(guesser.guesses(for: "RP").first?.text == "께")
+        #expect(!guesser.guesses(for: "EoEofh").contains { $0.text == "때떄로" })
+
+        // In a Korean sentence, 1-syllable 떄 / 떈 shown as Hangul is fixed too; Delete undoes it.
+        type("gksrnrdjfmf Tmf EO ")
+        #expect(field.text == "한국어를 쓸 때 ")
+        type("⌫")
+        #expect(field.text == "한국어를 쓸 떄 ")
+        type("rm EOs ")
+        #expect(field.text.hasSuffix("그 땐 "))
+
+        // English acronyms and words stay untouched.
+        let freshURL = FileManager.default.temporaryDirectory.appendingPathComponent("araso-slip-fresh-\(UUID().uuidString).json")
+        let freshDict = DictionaryEngine(base: SplittingEngine(base: HeuristicEngine(english: .shared, korean: .shared),
+                                                               english: .shared), storeURL: freshURL)
+        let fresh = InputSession(engine: freshDict, policies: .escSwitches, fixSlips: true)
+        fresh.activate(app: "com.apple.TextEdit")
+        field.text = ""; field.cursor = 0
+        type("EO RP EP TO WP EPs ROdney WOah ", into: fresh)
+        #expect(field.text == "EO RP EP TO WP EPs ROdney WOah ", Comment(rawValue: field.text))
+        #expect(guesser.autoFix("EO", afterKorean: false) == nil)
+        #expect(guesser.autoFix("RP", afterKorean: true, shownAsKoreanAfterKorean: true) == nil)
+        #expect(guesser.autoFix("TO", afterKorean: true, shownAsKoreanAfterKorean: true) == nil)
+        #expect(guesser.autoFix("EPs", afterKorean: true, shownAsKoreanAfterKorean: true) == nil)
+        #expect(guesser.autoFix("RPs", afterKorean: true, shownAsKoreanAfterKorean: true) == nil)
+        #expect(guesser.autoFix("ROdney", afterKorean: true, shownAsKoreanAfterKorean: true) == nil)
+    }
+
     @Test func twoSyllablesAtTheStartButThreeAfterEnglish() {
         #expect(guesser.autoFix("gksrrn", afterKorean: true)?.text == "한국")
         #expect(guesser.autoFix("gksrrn", afterKorean: false) == nil)

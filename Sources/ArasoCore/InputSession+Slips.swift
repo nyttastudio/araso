@@ -16,7 +16,8 @@ extension InputSession {
               policy.conversionThreshold < AppPolicy.strictThreshold, currentLanguage() != .japanese,
               shortcutReading(partial: false) == nil,
               engine.rememberedLanguage(keys, app: app) == nil, engine.correctedOnce(keys, app: app) == nil,
-              let guess = Self.slipGuesser.autoFix(keys, afterKorean: previous == .korean || previous == nil),
+              let guess = Self.slipGuesser.autoFix(keys, afterKorean: previous == .korean || previous == nil,
+                                                   shownAsKoreanAfterKorean: previous == .korean && currentLanguage() == .korean),
               engine.decide(guess.keys, context: DecisionContext(previousLanguage: previous, app: app,
                                                                  japanese: japaneseEnabled, korean: koreanEnabled)).language == .korean
         else { return nil }
