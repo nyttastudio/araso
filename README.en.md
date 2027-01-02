@@ -386,7 +386,7 @@ the next key is hit. Composed as Hangul, that leaves loose jamo (`clekkr` → `�
   Where an app doesn't let Araso read the text, such as Ghostty, only a word still being typed gets guesses; a word after Space (also one `holdSpace` kept underlined) can't be replaced, so "No guesses" shows.
 - **Fix typos** (Settings → Keys, `fixSlips`, off by default): where it is clear, the word is fixed as it ends
   (Space, punctuation) and "✦ Typo fixed" shows for a moment (`clekkr` → `치다가`). Only when the keys as typed
-  leave loose jamo or a syllable nobody types (a word of syllables only, only for Shift on a final: `햇어요` → `했어요`), don't
+  leave loose jamo or a syllable nobody types (`그떄` → `그때`, `함꼐` → `함께`, and `쓸 떄` → `쓸 때` when shown as Hangul; a word of syllables only, only for Shift on a final: `햇어요` → `했어요`), don't
   look English, don't end in chat jamo (`고마워ㅠ`), and the first guess is far more common than any other. Not
   inside URLs and paths, in Strict apps, for keys the dictionary knows, or for a word switched with a switch key.
 - **Delete** right after a fix puts the word back as typed, the space kept. Left so (the next word typed, or

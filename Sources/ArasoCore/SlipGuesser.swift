@@ -74,18 +74,35 @@ public struct SlipGuesser: Sendable {
         let layout = LatinLayout.current
         let seats = keys.map(layout.seat(of:))
         guard seats.allSatisfy({ $0.isASCII && $0.isLetter }) else { return [] }
-        let own = HangulComposer.compose(keys: keys)?.text
+        let ownComposed = HangulComposer.compose(keys: keys)
+        let own = ownComposed?.text
         var best: [String: Guess] = [:]
-        func consider(_ candidate: [Character], _ slip: Slip) {
+        func consider(_ candidate: [Character], _ slip: Slip, allowUnlisted: Bool = false) {
             let letters = String(candidate.map(layout.character(onSeat:)))
             guard let composed = HangulComposer.compose(keys: letters), composed.strayJamo.isEmpty,
-                  composed.syllables.count >= 2, composed.text != own,
-                  let tier = tier(of: composed.text, syllables: composed.syllables.count) else { return }
-            let guess = Guess(keys: letters, text: composed.text, slip: slip, tier: tier,
-                              count: korean.vocabularyCount(composed.text),
+                  !composed.syllables.contains(where: Self.hasShiftedVowelAfterDouble),
+                  composed.text != own else { return }
+            let resolvedTier: Int
+            if composed.syllables.count >= 2, let listed = tier(of: composed.text, syllables: composed.syllables.count) {
+                // Lingering Shift onto ㅒ/ㅖ (EOeh 때도, 480 in subtitles) isn't outranked by a neighbour
+                // slip that happened to occur once in Tatoeba's sentences (dOeh 얘도, 34).
+                resolvedTier = allowUnlisted && listed <= 1 ? 0 : listed
+            } else if allowUnlisted, !composed.syllables.contains(where: isOdd) {
+                resolvedTier = korean.isKnownWord(composed.text) ? 0 : 2
+            } else {
+                return
+            }
+            let guess = Guess(keys: letters, text: composed.text, slip: slip, tier: resolvedTier,
+                              count: max(allowUnlisted ? 1 : 0, korean.vocabularyCount(composed.text)),
                               score: korean.score(keys: letters)?.averageLogProbability ?? -.infinity)
             if let held = best[guess.text], held.ranks(before: guess) { return }
             best[guess.text] = guess
+        }
+        if let ownComposed, ownComposed.strayJamo.isEmpty,
+           ownComposed.syllables.contains(where: Self.hasShiftedVowelAfterDouble),
+           !ownComposed.syllables.contains(where: { !Self.hasShiftedVowelAfterDouble($0) && isOdd($0) }),
+           let unshifted = Self.unshiftedDoubleVowels(seats) {
+            consider(unshifted, .shift, allowUnlisted: true)
         }
         for i in seats.indices { // extra
             var c = seats; c.remove(at: i); consider(c, .extra)
@@ -114,31 +131,65 @@ public struct SlipGuesser: Sendable {
     /// Japanese, `afterKorean` false) and no other comes close. The
     /// caller still asks the engine (the guess must read as Korean) and the dictionary (keys it
     /// remembers are left alone).
-    public func autoFix(_ keys: String, afterKorean: Bool) -> Guess? {
-        guard KoreanLayout.current == .dubeolsik, Self.fixableKeys.contains(keys.count),
-              keys.allSatisfy(\.isLetter), !english.isKnownWord(keys),
-              english.averageLogProbability(keys.lowercased()) < Self.englishLike,
+    public func autoFix(_ keys: String, afterKorean: Bool, shownAsKoreanAfterKorean: Bool = false) -> Guess? {
+        guard KoreanLayout.current == .dubeolsik, keys.allSatisfy(\.isLetter),
+              !english.isKnownWord(keys), !EnglishModel.acronyms.contains(keys),
+              !(keys.hasSuffix("s") && EnglishModel.acronyms.contains(String(keys.dropLast()))),
               let composed = HangulComposer.compose(keys: keys) else { return nil }
         if Self.endsInChat(composed) { return nil }
+        let seats = keys.map(LatinLayout.current.seat(of:))
+        let lingeringDoubleVowel = composed.strayJamo.isEmpty
+            && composed.syllables.contains(where: Self.hasShiftedVowelAfterDouble)
+            && !composed.syllables.contains { !Self.hasShiftedVowelAfterDouble($0) && isOdd($0) }
+            && Self.unshiftedDoubleVowels(seats) != nil
+        let shortDoubleVowel = lingeringDoubleVowel && shownAsKoreanAfterKorean && (2...30).contains(keys.count)
+        guard Self.fixableKeys.contains(keys.count) || shortDoubleVowel else { return nil }
+        let mixedCaseDoubleVowel = lingeringDoubleVowel && keys.contains(where: \.isLowercase)
+            && !(keys.hasSuffix("s") && keys.dropLast().allSatisfy(\.isUppercase))
+        guard mixedCaseDoubleVowel || shortDoubleVowel
+                || english.averageLogProbability(keys.lowercased()) < Self.englishLike else { return nil }
         let broken = !composed.strayJamo.isEmpty || composed.syllables.contains(where: isOdd)
         if !broken, korean.isVocabularyWord(composed.text) || korean.isRareVocabularyWord(composed.text) { return nil }
         let guesses = guesses(for: keys, limit: 2)
+        let minimumSyllables = shortDoubleVowel ? 1 : (afterKorean ? 2 : 3)
         guard let first = guesses.first,
               broken || first.slip == .shift && Self.differsInFinalsOnly(composed.text, first.text),
-              first.text.count >= (afterKorean ? 2 : 3) else { return nil }
+              first.text.count >= minimumSyllables else { return nil }
         if let second = guesses.dropFirst().first, second.tier == first.tier,
            first.count < second.count * Self.clearLead { return nil }
         return first
     }
 
-    /// A syllable no word of the lists has, rare ones included, and not an ending any stem takes on:
+    /// A syllable no word of the lists has, rare ones included (or ㅃㅉㄸㄲㅆ with ㅒ/ㅖ, which only a
+    /// lingering Shift makes, subtitle typos aside), and not an ending any stem takes on:
     /// ㅂ of ㅂ니다, ㅁ of a noun, ㅆ of the past (나뉩니다, 만듦, 셌다 aren't in the lists as such).
     func isOdd(_ syllable: Character) -> Bool {
+        if Self.hasShiftedVowelAfterDouble(syllable) { return true }
         guard !korean.knowsSyllableIncludingRare(syllable) else { return false }
         guard let value = syllable.unicodeScalars.first?.value, (0xAC00...0xD7A3).contains(value) else { return true }
         let final = (value - 0xAC00) % 28
         guard let stem = Self.endingFinals[final], let open = Unicode.Scalar(value - final + stem) else { return true }
         return !korean.knowsSyllableIncludingRare(Character(open))
+    }
+
+    /// Double consonants (ㄲ ㄸ ㅃ ㅆ ㅉ) with ㅒ or ㅖ (떄, 꼐, 쨰, 뺴, 꺠, 쎼…): Shift still down
+    /// from the consonant onto ㅐ or ㅔ. Korean never writes them, though subtitle typos have them.
+    static func hasShiftedVowelAfterDouble(_ syllable: Character) -> Bool {
+        guard let value = syllable.unicodeScalars.first?.value, (0xAC00...0xD7A3).contains(value) else { return false }
+        let offset = value - 0xAC00
+        let cho = offset / 588, jung = (offset % 588) / 28
+        return (cho == 1 || cho == 4 || cho == 8 || cho == 10 || cho == 13) && (jung == 3 || jung == 7)
+    }
+
+    /// `seats` with O and P unshifted right after Q, W, E, R or T (EO → Eo, RP → Rp), or nil.
+    private static func unshiftedDoubleVowels(_ seats: [Character]) -> [Character]? {
+        var out = seats
+        var changed = false
+        for i in seats.indices.dropFirst() where (seats[i] == "O" || seats[i] == "P") && "QWERT".contains(seats[i - 1]) {
+            out[i] = Character(seats[i].lowercased())
+            changed = true
+        }
+        return changed ? out : nil
     }
 
     /// Finals an ending adds (ㅂ, ㅁ, ㅆ, and ㄻ over ㄹ), and the final the stem has without it.
